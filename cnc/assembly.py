@@ -453,10 +453,11 @@ def check(g, items, require, motor_kg, world_vec):
 
 def V_(a, b):
     """Shared volume, robust to golf's occasional failure on touching faces: nudged 3 um and tried again."""
-    from golf_py import Location
+    from golf_py import Location, Part
     for d in ((0, 0, 0), (0.003, 0.002, 0.001), (-0.002, 0.003, -0.002)):
         try:
-            return float((a.fork().moved(Location.translation(*d)) & b).volume() if any(d) else (a & b).volume())
+            there = a.placed_at([Location.translation(*d)])[0] if any(d) else a
+            return float(Part.intersection(there, b).volume())
         except Exception:
             continue
     return 0.0
@@ -632,7 +633,7 @@ class Space:
                 p = it["part"]
             else:
                 o = self.off(it["group"], pose)
-                p = it["part"].fork().moved(self.W * self.L.translation(*o))
+                p = it["part"].fork().placed_at([self.W * self.L.translation(*o)])[0]
             self.cache[k] = p
             self.bbc[k] = _bb(p)
         return self.cache[k]
@@ -758,7 +759,7 @@ def check_space(g, items, require, joints, W):
                     for m in there:
                         if _exempt(n, m) or not _overlap(sbb, SP.bb(m, pose), 0.01):
                             continue
-                        moved = moved or SP.part(n, pose).fork().moved(T)
+                        moved = moved or SP.part(n, pose).fork().placed_at([T])[0]
                         v = V_(moved, SP.part(m, pose))
                         if v > worst_v:
                             worst_v, worst_c = v, f"{n} hits {m}"

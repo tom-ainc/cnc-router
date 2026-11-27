@@ -184,7 +184,8 @@ def validate(id, measured, unit="", how="", date="", case=""):
 
 def _shared(a, b):
     """The volume two solids share, in mm^3."""
-    return float((a & b).volume())
+    from golf_py import Part
+    return float(Part.intersection(a, b).volume())
 
 
 def require_one_solid(id, solid, text="The part shall be one solid"):
@@ -221,7 +222,7 @@ def require_held(id, holder, held, free=(), step=20.0, text="The held thing shal
     ):
         if name in free:
             continue
-        pushed = held.fork().moved(Location.translation(*(step * d for d in move)))
+        pushed = held.fork().placed_at([Location.translation(*(step * d for d in move))])[0]
         m = _m()
         stop_id = id + "-stops"
         if stop_id not in m.requirements:
@@ -245,7 +246,7 @@ def require_clear_travel(
     `fixed` is {"name": solid}; `place(t)` gives the Location of the moving solid for t from 0 to 1,
     measured from where `moving` is now: `place=lambda t: Location.translation(t * 80, 0, 0)`."""
     for i in range(steps):
-        there = moving.fork().moved(place(i / (steps - 1)))
+        there = moving.fork().placed_at([place(i / (steps - 1))])[0]
         for name, other in fixed.items():
             require(id, text, _shared(there, other), "<=", 0, "mm^3", case=f"{name}, step {i} of {steps - 1}")
 

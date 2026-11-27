@@ -1,7 +1,11 @@
 """The machine's dynamic model: its parameters, drawn from the design (router.py's globals), and a run of every job.
 
 The model itself is page/sim.js: one implementation, run live in the page and here under Node, so the requirements are
-checked on exactly the model the page shows. Parameters not set by the design are assumptions, each named below."""
+checked on exactly the model the page shows. Parameters not set by the design are assumptions, each named below.
+
+Golf's rigid-body simulation API now handles geometric travel checks in cnc.clearance. R69-R84 remain here because
+they need the flexible drives, electrical buses, spindle and power-failure model, which that API does not provide.
+"""
 import hashlib, json, math, os, subprocess, tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the project folder

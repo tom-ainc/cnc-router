@@ -1,4 +1,5 @@
 """The moving parts as clash-check envelopes: counterweight, gantry and head, at any pose."""
+from golf_py import Part
 from cnc.parts import detail as D
 from cnc.params import (
     BF15, BF20, BK15, BK20, BLK_H, BLK_L, BLK_Z, BRAKE_L, CHAIN, CHAIN_R, CLAMP_Z, COL_D, COL_T, COL_W, CW_GAP,
@@ -40,13 +41,13 @@ def gantry(xs, motors=True, with_arm=True):
     c1 = xs - SP_OFF
     c0 = c1 - COL_W
     cc = (c0 + c1) / 2
-    col = box(c0, c1, Y_RB - 40, Y_RT + 40, ZC0, ZC0 + COL_D) - box(
-        c0 + COL_T, c1 - COL_T, Y_RB - 40 + 10, Y_RT + 40 - 10, ZC0 + COL_T, ZC0 + COL_D - COL_T)   # box, 10 mm end caps
-    col = col + top_sheave(c1) + cyl_z(c1 + ROPE_X - SHEAVE_D / 2, SHEAVE_Y, 10.5, ZC0 + COL_T - 0.3, ZC0 + COL_T + 11.2)
+    col = Part.difference(box(c0, c1, Y_RB - 40, Y_RT + 40, ZC0, ZC0 + COL_D), [box(
+        c0 + COL_T, c1 - COL_T, Y_RB - 40 + 10, Y_RT + 40 - 10, ZC0 + COL_T, ZC0 + COL_D - COL_T)])   # box, 10 mm end caps
+    col = Part.union([Part.union([col, top_sheave(c1)]), cyl_z(c1 + ROPE_X - SHEAVE_D / 2, SHEAVE_Y, 10.5, ZC0 + COL_T - 0.3, ZC0 + COL_T + 11.2)])
     feet = [box(c0, c1, y - 40, y + 40, BLK_Z, ZC0) for y in (Y_RB, Y_RT)]
-    blocks = [D.c_block_env().moved(D.frame((cc + dx, y, -SPOIL_T), (1 if dx < 0 else -1, 0, 0), (0, 0, 1))) for y in (Y_RB, Y_RT) for dx in (-45, 45)]
+    blocks = [D.c_block_env().placed_at([D.frame((cc + dx, y, -SPOIL_T), (1 if dx < 0 else -1, 0, 0), (0, 0, 1))])[0] for y in (Y_RB, Y_RT) for dx in (-45, 45)]
     # X motors: shaft towards the bed into a 3:1 belt to the pinion, cable outlet away from the column
-    xmot = [MOTOR.fork().moved(x_motor_loc(c0, y)) for y in (Y_RB, Y_RT)] if motors else []
+    xmot = [MOTOR.fork().placed_at([x_motor_loc(c0, y)])[0] for y in (Y_RB, Y_RT)] if motors else []
     # X drive: 15T on the motor, 45T on the pinion shaft (3:1), pinion meshing the outward face of the rack;
     # its bearing housing pivots on the foot and a spring pulls it into mesh
     belt_x = []
@@ -58,10 +59,10 @@ def gantry(xs, motors=True, with_arm=True):
         housing = box(xp - 35, xp + 35, yp - 35, yp + 35, max(zp + PIN_FACE / 2, RACK_Z[1]) + 1, BLK_Z)
         _L = D.x_drive_layout(namespace(), c0, y, sgn)
         belt = box(_L["xlo"], c0 + 30.4, _L["ylo"], _L["yhi"], BLK_Z - 0.3, BLK_Z + XD_TOP + 0.3)
-        shaft = cyl_z(xp, yp, 7.5, zp + PIN_FACE / 2 - 0.5, BLK_Z + 1) + cyl_z(xp, yp, 12.5, zp - PIN_FACE / 2 - 10.5, zp - PIN_FACE / 2 + 0.5)
+        shaft = Part.union([cyl_z(xp, yp, 7.5, zp + PIN_FACE / 2 - 0.5, BLK_Z + 1), cyl_z(xp, yp, 12.5, zp - PIN_FACE / 2 - 10.5, zp - PIN_FACE / 2 + 0.5)])
         belt_x += [pinion, housing, belt, shaft]
     # Y motor beside the column top, parallel to the screw, shaft up into a 30T:20T belt step-up
-    ymot = [MOTOR.fork().moved(y_motor_loc(c0))] if motors else []
+    ymot = [MOTOR.fork().placed_at([y_motor_loc(c0)])[0]] if motors else []
     risers = [box(c1, c1 + Y_RISER, Y_RAIL[0], Y_RAIL[1], z - Y_RISER_H / 2, z + Y_RISER_H / 2) for z in (ZC0 + 40, ZC0 + COL_D - 40)]
     yrails = [box(c1 + Y_RISER, c1 + Y_RISER + RAIL_H, Y_RAIL[0], Y_RAIL[1], z - RAIL_W / 2, z + RAIL_W / 2)
               for z in (ZC0 + 40, ZC0 + COL_D - 40)]
@@ -92,18 +93,18 @@ def head(xs, ys, tip, motors=True, zchain=True):
     """Y carriage, Z axis and spindle: spindle axis at (xs, ys), tool tip at z = tip."""
     c1 = xs - SP_OFF
     zn = tip + TIP_TO_NOSE
-    yblk = [D.c_block_env().moved(D.frame((c1 + Y_RISER, ys + dy, z), (0, 1, 0), (1, 0, 0)))
+    yblk = [D.c_block_env().placed_at([D.frame((c1 + Y_RISER, ys + dy, z), (0, 1, 0), (1, 0, 0))])[0]
             for z in (ZC0 + 40, ZC0 + COL_D - 40) for dy in (-88, 88)]
     x = c1 + Y_RISER + BLK_H                       # Y plate inner face
     yplate = box(x, x + PL, ys - YCH, ys + YCH, ZYP0, ZYP1)
     # Y nut in its bracket, bolted to the plate's inner face; the screw passes through
     xs_ = c1 + YS_X
-    ynut = fuse([box(xs_ - YN_D / 2 - 6, x, ys - YN_L / 2 - 8, ys + YN_L / 2 - YN_FT, YS_Z - 40, YS_Z + 40),
+    ynut = Part.difference(fuse([box(xs_ - YN_D / 2 - 6, x, ys - YN_L / 2 - 8, ys + YN_L / 2 - YN_FT, YS_Z - 40, YS_Z + 40),
                  cyl_y(xs_, YS_Z, YN_D / 2, ys - YN_L / 2, ys + YN_L / 2),
-                 cyl_y(xs_, YS_Z, YN_FL / 2, ys + YN_L / 2 - YN_FT, ys + YN_L / 2)]) - cyl_y(xs_, YS_Z, YS_D / 2 + 0.5, ys - 200, ys + 200)
+                 cyl_y(xs_, YS_Z, YN_FL / 2, ys + YN_L / 2 - YN_FT, ys + YN_L / 2)]), [cyl_y(xs_, YS_Z, YS_D / 2 + 0.5, ys - 200, ys + 200)])
     # counterweight rope anchor, reaching from the plate into the gap
     anchor = box(c1 + ROPE_X - 6, x, ys, ys + 20, SHEAVE_Z - 10, SHEAVE_Z + 10)
-    zmot = [MOTOR.fork().moved(z_motor_loc(c1, ys))] if motors else []
+    zmot = [MOTOR.fork().placed_at([z_motor_loc(c1, ys)])[0]] if motors else []
     x += PL                                        # Y plate outer face
     zx = x
     zrisers = [box(x, x + Z_RISER, ys + dy - RAIL_W / 2, ys + dy + RAIL_W / 2, ZYP0, ZYP1) for dy in (-Z_RAIL_DY, Z_RAIL_DY)]
@@ -112,22 +113,22 @@ def head(xs, ys, tip, motors=True, zchain=True):
     zbf = box(x, x + SUP_SPACER + BF15["H"], ys - BF15["B"] / 2, ys + BF15["B"] / 2, ZYP0, ZYP0 + BF15["L"])
     zscrew = cyl_z(x + ZS_X, ys, ZS_D / 2, ZYP0, ZYP1 + 12 + HTD_W)
     zbelt = box(c1 + Y_RISER + BLK_H - 50 - 38, x + ZS_X + 22, ys - 38, ys + 38, ZYP1 + 12, ZYP1 + 12 + HTD_W)
-    zmount = box(c1 - 15, x, ys - 45, ys + 45, ZYP1 + 4, ZYP1 + 10) + box(c1 + Y_RISER + BLK_H - 8.5, c1 + Y_RISER + BLK_H - 0.5, ys - 45, ys + 45, ZYP1 - 40, ZYP1 + 4.5)
+    zmount = Part.union([box(c1 - 15, x, ys - 45, ys + 45, ZYP1 + 4, ZYP1 + 10), box(c1 + Y_RISER + BLK_H - 8.5, c1 + Y_RISER + BLK_H - 0.5, ys - 45, ys + 45, ZYP1 - 40, ZYP1 + 4.5)])
     x += Z_RISER
-    zblk = [D.c_block_env().moved(D.frame((x, ys + dy, zn + z0 + BLK_L / 2), (0, 0, 1), (1, 0, 0)))
+    zblk = [D.c_block_env().placed_at([D.frame((x, ys + dy, zn + z0 + BLK_L / 2), (0, 0, 1), (1, 0, 0))])[0]
             for dy in (-Z_RAIL_DY, Z_RAIL_DY) for z0 in (ZP0, ZP1 - BLK_L)]
     # Z nut in its bracket on the Z plate's inner face, mid-plate
     zc = zn + (ZP0 + ZP1) / 2
-    znut = fuse([box(zx + ZS_X - ZN_D / 2 - 6, x + BLK_H, ys - 36, ys + 36, zc - ZN_L / 2 - 8, zc + ZN_L / 2 - ZN_FT),
+    znut = Part.difference(fuse([box(zx + ZS_X - ZN_D / 2 - 6, x + BLK_H, ys - 36, ys + 36, zc - ZN_L / 2 - 8, zc + ZN_L / 2 - ZN_FT),
                  cyl_z(zx + ZS_X, ys, ZN_D / 2, zc - ZN_L / 2, zc + ZN_L / 2),
-                 cyl_z(zx + ZS_X, ys, ZN_FL / 2, zc + ZN_L / 2 - ZN_FT, zc + ZN_L / 2)]) - cyl_z(zx + ZS_X, ys, ZS_D / 2 + 0.5, zc - 200, zc + 200)
+                 cyl_z(zx + ZS_X, ys, ZN_FL / 2, zc + ZN_L / 2 - ZN_FT, zc + ZN_L / 2)]), [cyl_z(zx + ZS_X, ys, ZS_D / 2 + 0.5, zc - 200, zc + 200)])
     x += BLK_H
     zplate = box(x, x + PL, ys - 110, ys + 110, zn + ZP0, zn + ZP1)
     x += PL
     sp = box(xs - SP_W / 2, xs + SP_W / 2, ys - SP_W / 2, ys + SP_W / 2, zn, zn + SP_L)
     cowl = box(xs - 50, xs + 50, ys - 50, ys + 50, zn + SP_L, zn + SP_L + SP_REAR)
-    clamp = fuse([box(x, xs + SP_W / 2 + 12, ys - SP_W / 2 - 20, ys + SP_W / 2 + 20, zn + a, zn + a + 60)
-                           for a in CLAMP_Z]) - sp
+    clamp = Part.difference(fuse([box(x, xs + SP_W / 2 + 12, ys - SP_W / 2 - 20, ys + SP_W / 2 + 20, zn + a, zn + a + 60)
+                           for a in CLAMP_Z]), [sp])
     holder = cyl_z(xs, ys, HOLDER_R, zn - HOLDER_L, zn)
     tool = cyl_z(xs, ys, TOOL_D / 2, tip, zn - HOLDER_L)
     # Y chain's moving end: a bracket from the Y plate to the chain, beside the Z motor

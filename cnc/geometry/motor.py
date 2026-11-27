@@ -2,20 +2,20 @@
 from golf_py import Axis, Location, Part, import_step_file
 from cnc.params import BLK_H, BLK_Z, COL_D, XD_TOP, Y_RISER, Y_RT, ZC0, ZYP1
 
-MOTOR_STEP = import_step_file("parts/34E1K-120.STEP").parts()[0]
+MOTOR_STEP = import_step_file("parts/34E1K-120.STEP").fork_part(0)
 # Its envelope, built from the datasheet and the STEP's cable outlet, so it can be fused and clash-checked
 # (R32 checks that the STEP lies inside it).
 
 
 def _motor_envelope(pad=0.5):
     """Datasheet sizes plus `pad` all round, so it clears the STEP's own faces."""
-    body = Part.cuboid(85.86 + 2 * pad, 85.86 + 2 * pad, 172.4 + 2 * pad).moved(Location.translation(0, 0, -86.2))
+    body = Part.cuboid(85.86 + 2 * pad, 85.86 + 2 * pad, 172.4 + 2 * pad).placed_at([Location.translation(0, 0, -86.2)])[0]
     pilot = Part.cylinder(36.5 + pad, 1.6 + pad)
-    pilot = pilot.moved(Location.translation(0, 0, -pilot.bounding_box().min()[2] - 0.1))
+    pilot = pilot.placed_at([Location.translation(0, 0, -pilot.bounding_box().min()[2] - 0.1)])[0]
     shaft = Part.cylinder(7.0 + pad, 35.4 + pad)
-    shaft = shaft.moved(Location.translation(0, 0, 1.5 - shaft.bounding_box().min()[2]))
-    outlet = Part.cuboid(36.0 + 2 * pad, 101.5 + 2 * pad, 173.5 + 2 * pad).moved(Location.translation(-2.35, -93.2, -74.2))  # cables, from the STEP
-    return body.fuse_all([pilot, shaft, outlet])
+    shaft = shaft.placed_at([Location.translation(0, 0, 1.5 - shaft.bounding_box().min()[2])])[0]
+    outlet = Part.cuboid(36.0 + 2 * pad, 101.5 + 2 * pad, 173.5 + 2 * pad).placed_at([Location.translation(-2.35, -93.2, -74.2)])[0]  # cables, from the STEP
+    return Part.union([body, pilot, shaft, outlet])
 
 
 MOTOR = _motor_envelope()

@@ -1,4 +1,5 @@
 """R51, R53, R50: the detailed parts against the masses and envelopes the checks above used."""
+from golf_py import Part
 from cnc.params import M_CW, M_SP, M_YC, M_ZA
 from cnc.geometry.shapes import Bounds, fuse
 from cnc.geometry.bed import atc, bed, rack_b, rack_t, rail_b, rail_t, spoil, stock, substrate, xchain
@@ -30,7 +31,7 @@ for _it in items:
         continue          # rack and pinion teeth mesh in each other's tooth band by design; their envelopes stop at the roots
     _e = env_u[_it["group"]]
     try:
-        _v = (_it["part"] - _e).volume() if _e is not None else sum((_it["part"] - p).volume() for p in ENV[_it["group"]][:1])
+        _v = Part.difference(_it["part"], [_e]).volume() if _e is not None else sum(Part.difference(_it["part"], [p]).volume() for p in ENV[_it["group"]][:1])
     except Exception:
         _b, _eb = _it["part"].bounding_box(), Bounds(ENV[_it["group"]])
         _v = max(0.0, max(_eb.min()[i] - _b.min()[i] for i in range(3)), max(_b.max()[i] - _eb.max()[i] for i in range(3))) * 1000

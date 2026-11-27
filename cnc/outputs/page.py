@@ -90,7 +90,7 @@ xs_hi, xs_lo = X_WORK[1], X_TRAVEL[0]
 tip_up, tip_dn = ZN_MAX - TIP_TO_NOSE, TIP_MIN
 top_pt = None
 for xs, ys, tip in poses:   # where the height is reached
-    a = fuse(list(gantry(xs, with_arm=False)) + list(head(xs, ys, tip, zchain=False))).moved(W).bounding_box()
+    a = fuse(list(gantry(xs, with_arm=False)) + list(head(xs, ys, tip, zchain=False))).placed_at([W])[0].bounding_box()
     if a.max()[2] >= zmax - 0.01:
         top_pt = ((a.min()[0] + a.max()[0]) / 2, a.min()[1], a.max()[2]); worst_h = [xs, ys, tip]
 if top_pt is None:

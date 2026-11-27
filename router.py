@@ -7,7 +7,8 @@ World frame: X = along the machine, Y = front (-) to back (+), Z = up, floor at 
 
 The design is the cnc package. Each stage runs its part of the design and its checks as it is imported, in the order
 below (cnc.design.STAGES lists the same order); report() ends the run. Run with golf (golf run router.py), or in plain
-Python with dev.py.
+Python with dev.py. Requires Golf nightly's Simulation API; tools/check_clearances.py
+runs the migrated clearance checks without regenerating the output documents.
 """
 from se import report
 
