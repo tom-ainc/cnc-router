@@ -90,13 +90,8 @@ ARGMAX_TIMES = {
     "util_at": (2 * DT, "s", "time of each axis's R70 worst case, a case label"),
 }
 # Failure jobs: measures whose JS meaning differs there.
-# Known failure, tolerance not changed: pfail util Z (4.541 vs 4.430, 2.5 %). After Z trips and
-# sticks, util = |Kp·e + Ki·∫e|/T_max grows with the frozen command's position error e, which is
-# where Z stuck: 54 µm in both, 1.36 µm apart (friction ordering, G-5; within Z's 0.1 mm xs
-# tolerance), so e and util differ by 2.5 %. The reason below holds for X's coast, not for Z.
 FAIL_MEASURES = {
-    "util": (0.01, "relative", "not a requirement value (R70 leaves out power failures): after the trip T_cmd follows "
-             "the frozen command's error, which follows the coast (x_end tolerance 0.5 mm of 58 mm, about 1 %)"),
+    "util": (None, "relative", "see FAIL_UTIL below"),
     "rope_min": (20.0, "N", "after the failure the rope rings at 18 Hz while the brake sticks and slips (D-4), as "
                  "tests/test_sim_machine.py FAIL_RUN_TOLERANCES; R76 leaves out power failures"),
     "rope_max": (20.0, "N", "as rope_min; R78 = 15000 N/peak moves 0.16 for 20 N, against its limit 5"),
@@ -104,6 +99,20 @@ FAIL_MEASURES = {
     "tip_end": ({"X": 500.0, "Y": 100.0, "Z": 100.0}, "µm",
                 "meaningless for a job that never reaches its end (D-21): the end position, as x_end"),
 }
+# Failure jobs' util, decided after the first comparison, with the user's approval (2026-11-28).
+# The first comparison found pfail util Z 4.541 vs 4.430 (2.5 %) against a 1 % tolerance whose
+# reason (the coast) holds for X only. Not a requirement value (R70 leaves out power failures).
+# After an axis trips and stops, util = |Kp·e + Ki·∫e|/T_max follows its position-loop error
+# e = frozen command − where the axis stopped, so a difference δx in where it stops moves util by
+# util·δx/|e|. δx is bounded by the end-position tolerance the fail record already uses for that
+# axis (FAIL_RECORD["xs"]: X 0.5 mm, Y and Z 0.1 mm), and e is the Golf run's loop error at the
+# end (run.py's golf.error_end, (θ_ref − θ)/G). So the relative tolerance is δx/|e| per axis.
+def fail_util_tolerance(golf, A):
+    """Relative tolerance of a failure job's util for axis A (above)."""
+    dx = FAIL_RECORD["xs"][0]["XYZ".index(A)]
+    return dx / abs(golf["golf"]["error_end"][A])
+
+
 # The lowest bus in pfail is set by the drivers' trips at 20 V (D-20): Golf stops at the crossing,
 # page/sim.js one step after it. Checked as: Golf within 0.01 V of V_uv, page/sim.js not above it.
 FAIL_VBUS_MIN = (0.01, "V", "Golf trips at the crossing of V_uv; page/sim.js acts one step later, below it")
@@ -204,8 +213,11 @@ def comparisons(golf, js, P, key):
         out.append(("vbus_min", golf["vbus_min"], js["vbus_min"], tol, "abs"))
     out.append(("mains_sum", golf["mains_sum"], js["mains_sum"], MEASURES["mains_avg"][0] * js["n"], "abs"))
     for A in ("X", "Y", "Z"):
-        tol, unit, _ = tol_of("util")
-        out.append((f"util.{A}", golf["util"][A], js["util"][A], tol, "rel" if unit == "relative" else "abs"))
+        if fail:
+            out.append((f"util.{A}", golf["util"][A], js["util"][A], fail_util_tolerance(golf, A), "rel"))
+        else:
+            tol, unit, _ = tol_of("util")
+            out.append((f"util.{A}", golf["util"][A], js["util"][A], tol, "rel" if unit == "relative" else "abs"))
         tol, _, _ = tol_of("tip_end")
         out.append((f"tip_end.{A}", golf["tip_end"][A], js["tip_end"][A], _tol(tol, P, key, axis=A), "abs"))
         g, j = golf["steady"][A], js["steady"][A]

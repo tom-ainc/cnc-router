@@ -9,7 +9,7 @@ At w = 0 the sign is +1 as in the JS `Math.sign(w || 1)` (G-9); with P_cut > 0 a
 the load then turns the rotor backwards (D-8, preserved). SI inside.
 """
 import golf_py.system as gs
-from golf_py.system import Component, Inertia, Motor, maximum, minimum, q, select
+from golf_py.system import Component, Dissipator, Inertia, Motor, maximum, minimum, q, select
 
 gs.library_file(__file__)
 
@@ -65,8 +65,7 @@ class Spindle(Component):
         self.P_loss_w = self.signal("P_loss_w", par["P_loss"] * (w / par["w_rated"]) ** 2, "W")
         direction = select(w >= q(0, "rad/s"), 1, -1)
         self.T_load = self.signal("T_load", (self.P_loss_w + self.P_cut) / speed * direction, "N·m")
-        self.load = self.element("load", "dissipator", a=self.node, b=self.system.ground("rotational"),
-                                 value=self.T_load, through_unit="N·m")
+        self.load = Dissipator(self, "load", self.node, value=self.T_load).elem
 
         # SP-7, SP-8: readback and the VFD's input power (no regeneration)
         self.rpm = self.signal("rpm", w, "rpm")

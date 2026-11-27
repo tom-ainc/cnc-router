@@ -1,7 +1,7 @@
 """The Y axis's counterweight on its 2:1 rope (page/sim.js `rope`, `cwsum`, `cwv`, `cwu`; CW-1..5).
 
-- Rope: tension T = max(0, T0 + k·(2u − x) + c·(2v_u − v)), a tension-only spring with preload
-  T0 between the block (ratio 2) and the Y carriage (ratio 1): +T on the carriage, −2T on the
+- Rope: tension T = max(0, T0 + k·(2u − x) + c·(2v_u − v)), a Golf Rope with preload T0
+  between the block (ratio 2) and the Y carriage (ratio 1): +T on the carriage, −2T on the
   block.
 - Block: mass m_cw, gravity +m_cw·g·cos(tilt) along u (page/sim.js's sign), and the guide drag
   Fc·tanh(v_u/0.002) as a Golf dissipator (an element whose power is booked as dissipation, not
@@ -11,7 +11,7 @@
 import math
 
 import golf_py.system as gs
-from golf_py.system import Component, CurrentSource, Mass, Spring, q, tanh
+from golf_py.system import Component, CurrentSource, Dissipator, Mass, Rope, q, tanh
 
 from . import params as sp
 
@@ -36,12 +36,11 @@ class Counterweight(Component):
         self.k = self.parameter("k", cw["k"], "N/m", provenance="ROPE_EA/ROPE_L")
         self.c = self.parameter("c", cw["c"], "N·s/m", provenance="2·0.03·sqrt(4k·m)/4")
         self.T0 = self.parameter("T0", cw["T0"], "N", provenance="m·g·cos(tilt)/2")
-        self.rope = Spring(self, "rope", self.block.node, carriage, stiffness=self.k, damping=self.c,
-                           preload=self.T0, ra=q(2, "1"), rb=q(1, "1"), tension_only=True)
+        self.rope = Rope(self, "rope", self.block.node, carriage, stiffness=self.k, damping=self.c,
+                         preload=self.T0, ra=q(2, "1"), rb=q(1, "1"))
         self.T = self.signal("T", self.rope.elem.through, "N")
         Fc = self.parameter("Fc", cw["Fc"], "N", provenance="guide drag of the block")
         v0 = self.parameter("v0", *GUIDE_V0, provenance="page/sim.js tanh(v/0.002)")
-        self.drag = self.element("guide_drag", "dissipator", a=self.block.node,
-                                 value=Fc * tanh(self.block.node.across / v0), through_unit="N")
+        self.drag = Dissipator(self, "guide_drag", self.block.node, value=Fc * tanh(self.block.node.across / v0))
         self.u = self.block.node.position
         self.v = self.block.node.across

@@ -10,7 +10,7 @@ In z the column is in series with the bearing blocks (k_blocks_z). Damping c = 2
   st.dx = x_head − x_X. page/sim.js integrates this relative coordinate with the X carriage's
   acceleration as base excitation; in absolute positions that term is not needed.
 - z: the head node is joined to the frame, F = k_z·z_head + c_z·v_z (st.dz = z_head). The Z drive
-  acts on it through the three-node drive in axis.py (BaseDrive), so page/sim.js's force
+  acts on it through the three-node drive in axis.py (Golf's Transmission with `base`), so page/sim.js's force
   st.Fz = m_Z·a_head on the Z carriage is not needed: the carriage node is absolute.
 
 Changing stiffness is a parameter change of a stored-energy element; Golf books its energy as

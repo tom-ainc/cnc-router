@@ -20,7 +20,7 @@ from . import params as sp
 def run_job(P, key, custom=None, **options):
     """One job (`key` of planner.jobs(P), or `custom` = {"prog": [...]} with key None) through the
     Golf machine. `options` go to machine.Machine (fail_timing, method, timestep,
-    z_friction_on_head, capacitance, freeze_on_fail, spindle)."""
+    z_friction, capacitance, freeze_on_fail, spindle)."""
     t0 = time.perf_counter()
     if custom is not None:
         m = machine.custom_model(P, custom["prog"], start=custom.get("start"), **options)
@@ -45,6 +45,8 @@ def run_job(P, key, custom=None, **options):
         "events": run.events(),
         "energy": run.energy(),
         "trips": {A: {"t": t, "why": why} for A, (t, why) in m.trips(run).items()},
+        # each axis's position-loop error at the end (m along the axis: (θ_ref − θ)/G)
+        "error_end": {A: run[ax.e] / m.P["axes"][A]["G"] for A, ax in m.axes.items()},
         "rest_iterations": point["iterations"],
         "timing": {"build_s": t1 - t0, "compile_s": t2 - t1, "rest_s": t3 - t2, "run_s": t4 - t3,
                    "result_s": t5 - t4, "us_per_step": (t4 - t3) / max(1, run.steps) * 1e6,

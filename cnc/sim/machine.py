@@ -5,7 +5,7 @@ Contents (page/sim.js blocks, inventory IDs in docs/simulation-migration.md):
   PL-16, PL-18);
 - `X`, `Y`, `Z`: axis.Axis each (AC-*, AX-*). Y carries gravity, the counterweight's rope and the
   brake; Z carries gravity and rides on the head: its drive is one spring over the Z rotor, the
-  head's z node and the Z carriage (axis.BaseDrive), the carriage node is absolute;
+  head's z node and the Z carriage (Golf's Transmission with `base`), the carriage node is absolute;
 - `cw`: the counterweight (counterweight.py; CW-1..CW-5); `Y_brake`: the brake (faults.py;
   CW-6, CW-7);
 - `st`: the column at the head in x and z, stiffness from the live Y position (structure.py;
@@ -64,6 +64,8 @@ from .tip import Tip
 gs.library_file(__file__)
 
 BUS = {"X": "X1", "Y": "Y", "Z": "Z"}
+# Machine(z_friction=...) -> Axis(friction=...) for Z, whose base is the head.
+Z_FRICTION = {"frame": "frame", "head": "base", "head_no_reaction": "base_no_reaction"}
 SUPPLIES = (("X1", "X", 0.5), ("X2", "X", 0.5), ("Y", "Y", 1.0), ("Z", "Z", 1.0))
 LABELS = {
     "X": "X axis: 2 × rack and pinion, 3:1 belt",
@@ -76,16 +78,18 @@ class Machine:
     """The assembled plant (before compile). `plan` from planner.plan(), `start_mm` the start
     pose (mm). `fail` ({"drop": bool}) makes the mains fail halfway along the plan's `fail`
     segment. `freeze_on_fail` False keeps the command running through a failure.
-    `z_friction_on_head` True puts the Z carriage friction between the carriage and the head (its
-    reaction bends the column); False keeps it against the frame as page/sim.js, whose head
-    equation has no friction reaction. `fail_timing` "exact" acts on the failure at t_f and
+    `z_friction` places the Z carriage friction (axis.FRICTION_PLACES): "frame" against the
+    frame; "head" between the carriage and the head, its reaction bending the column (physical);
+    "head_no_reaction" (the default) at the carriage's velocity relative to the head with no
+    reaction on the head, as page/sim.js (Golf's Friction with reaction=False; the work of the
+    missing reaction is external work). `fail_timing` "exact" acts on the failure at t_f and
     freezes the command there (PL-18, FA-1: improved); "js" acts at the first step time at or
     after t_f and freezes the command at the previous step's reference, as page/sim.js (for
     diagnosing parity only). `spindle` False leaves out the spindle, the cut and the mains
     meter (and the measures that read them)."""
 
     def __init__(self, P, plan, start_mm, fail=None, timestep=None, method="semi_implicit_euler",
-                 freeze_on_fail=True, z_friction_on_head=False, capacitance=None, fail_timing="exact",
+                 freeze_on_fail=True, z_friction="head_no_reaction", capacitance=None, fail_timing="exact",
                  spindle=True, name="router"):
         self.P, self.plan = P, plan
         start = [v / 1000 for v in start_mm]                    # mm -> m at the boundary
@@ -115,12 +119,14 @@ class Machine:
         X = axis("X", 0)
         Y = axis("Y", 1)
         self.st = Structure(s, "st", P, X.carriage.node, Y.x, start[0])
-        Z = axis("Z", 2, base=self.st.head_z.node, friction_on_base=z_friction_on_head)
+        if z_friction not in Z_FRICTION:
+            raise ValueError(f"z_friction {z_friction!r} is not one of {', '.join(Z_FRICTION)}")
+        Z = axis("Z", 2, base=self.st.head_z.node, friction=Z_FRICTION[z_friction])
         self.axes = {"X": X, "Y": Y, "Z": Z}
         self.carriages = {A: ax.carriage.node for A, ax in self.axes.items()}
 
         self.cw = Counterweight(s, "cw", P, Y.carriage.node, start[1])
-        self.brake = CarriageBrake(s, "Y_brake", P, Y.carriage.node, Y.carriage.mass)
+        self.brake = CarriageBrake(s, "Y_brake", P, Y.carriage.node, Y.carriage.mass, ~ok)
 
         pw = s.subsystem("pw", "Power")
         self.supplies = {}
@@ -149,7 +155,6 @@ class Machine:
 
         on_fail = self.reference.freeze_actions(back) if freeze_on_fail else []
         if self.fail_time is not None:
-            on_fail += self.brake.engage_actions()
             self.fail = FailureMeasures(s, "fail", self.fail_time, {A: self.axes[A].x for A in AXES},
                                         {A: self.axes[A].v for A in AXES}, self.tip.z, self.cw.T,
                                         [sup.V for sup in self.supplies.values()])

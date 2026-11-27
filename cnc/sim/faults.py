@@ -8,12 +8,12 @@ At the mains failure (a timed event at t_f, halfway along the program's `fail` s
 - the controller loses power: the reference freezes at its position and direction at t_f, with
   speed, acceleration, cut, spindle speed and cut size 0 (page/sim.js freezes at the previous
   step's sample, one 0.1 ms step earlier);
-- the Y brake engages brake_delay later (a delayed action of the same event);
+- the Y brake engages brake_delay later (Golf's Brake, commanded by the mains being off);
 - positions and velocities are captured for the stopping measures (and positions again at
   t_f + 2 s for the creep).
 """
 import golf_py.system as gs
-from golf_py.system import Component, Friction, q, select, set_discrete, set_mode
+from golf_py.system import Brake, Component, q, select, set_discrete
 
 from . import params as sp
 from . import planner
@@ -63,30 +63,30 @@ class Reference(Component):
         return acts
 
 
-class CarriageBrake(Component):
-    """The Y axis's 24 V brake, as page/sim.js models it: friction on the carriage against the
-    frame (D-10: the real brake holds the screw), limit brake_F while `engaged`, 0 otherwise,
-    presliding 20 µm with damping 2·0.3·sqrt(k·m). `engage_actions()` engage it `delay` seconds
-    after the event that takes them."""
+class CarriageBrake(Brake):
+    """The Y axis's 24 V brake, as page/sim.js models it: Golf's friction Brake on the carriage
+    against the frame (D-10: the real brake holds the screw), limit `torque` = brake_F while
+    engaged, presliding 20 µm with damping 2·0.3·sqrt(k·m), k = brake_F/z_max (the damping only
+    acts while engaged: a friction with limit 0 carries no force). It engages `delay` after
+    `command` (0/1; the machine gives "mains off") rises; `delay` is the live parameter
+    `<brake>.delay`, read when the command rises. The engagement is logged as
+    `<brake>.apply.engage`, scheduled by `<brake>.apply`."""
 
-    def __init__(self, parent, name, P, carriage, mass, delay=None):
-        super().__init__(parent, name, "Y brake")
-        self.engaged = self.mode("engaged", False)
-        F = self.parameter("F", *sp.quantity(P, "axes.Y.brake_F"))
-        z_max = self.parameter("z_max", *sp.JS_CONSTANTS["brake_z_max"])
-        zeta = self.parameter("presliding_zeta", *sp.JS_CONSTANTS["presliding_zeta"])
-        self.delay_s = float(P["fail"]["brake_delay"] if delay is None else delay)
-        # The delay of an event action is a number in the spec, not a parameter: a change of
-        # brake_delay needs a new model (sensitivity variation 8).
-        self.delay = self.parameter("delay", self.delay_s, "s", change="rebuild",
-                                    provenance="fail.brake_delay; the engage action's delay")
-        limit = select(self.engaged, F, q(0, "N"))
-        self.friction = Friction(self, "friction", carriage, limit=limit, z_max=z_max,
-                                 damping=presliding_damping(limit, z_max, mass, zeta))
+    def __init__(self, parent, name, P, carriage, mass, command, delay=None):
+        path = parent.id(name)
+        # Declared below and by Brake; referred to here so the damping follows them.
+        F = gs.Var(f"{path}.torque", "N", "parameter")
+        z_max = gs.Var(f"{path}.friction.z_max", "m", "parameter")
+        zeta = gs.Var(f"{path}.presliding_zeta", "1", "parameter")
+        delay_s = float(P["fail"]["brake_delay"] if delay is None else delay)
+        super().__init__(parent, name, carriage, command, torque=sp.quantity(P, "axes.Y.brake_F"),
+                         delay=q(delay_s, "s"), z_max=sp.JS_CONSTANTS["brake_z_max"],
+                         damping=presliding_damping(F, z_max, mass, zeta))
+        self.parameter("presliding_zeta", *sp.JS_CONSTANTS["presliding_zeta"])
+        if (self.torque, self.friction.z_max) != (F, z_max):
+            raise RuntimeError(f"{self.path}: the brake's limit or z_max is not {F.id}, {z_max.id}")
+        self.delay = gs.Var(f"{path}.delay", "s", "parameter")
         self.force = self.friction.elem.through
-
-    def engage_actions(self):
-        return [set_mode(self.engaged, True, after=self.delay_s), gs.log("Y brake engaged", after=self.delay_s)]
 
 
 class FailureMeasures(Component):

@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from cnc.sim import params, verify_machine  # noqa: E402
+from cnc.sim import machine as machine_mod, params, verify_machine  # noqa: E402
 from tests.test_sim_x_axis import golf_available, js, node_available  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "js_baseline.json"
@@ -34,9 +34,11 @@ FIXTURE = ROOT / "tests" / "fixtures" / "js_baseline.json"
 # sampled every 1 ms at the same t_k on both sides. Common cause of the residuals, as for X: the JS
 # advances each friction deflection inside its block and uses the new value for the step's force,
 # Golf integrates it with the states, so each stick or slip (carriage, detent, drive loss, the
-# counterweight's tanh drag is smooth) happens one 0.1 ms step apart. Particular to Z: the
-# carriage friction acts against the frame, and page/sim.js's against the head, which moves by
-# the column's z deflection (≈0.1 µm at 0.3 mm/s), so a sticking Z carriage differs by that.
+# counterweight's tanh drag is smooth) happens one 0.1 ms step apart. Particular to Z: these
+# tolerances were written when Golf's Z carriage friction acted against the frame and
+# page/sim.js's against the head, which moves by the column's z deflection (≈0.1 µm at
+# 0.3 mm/s). The machine now uses z_friction="head_no_reaction" (Golf's Friction with
+# reaction=False), the same law as page/sim.js; the tolerances and their reasons are unchanged.
 TOLERANCES = {
     "X.x": (2e-6, "m", "as test_sim_x_axis: a one-step shift of a friction transition; 2 % of R69's 100 µm"),
     "X.v": (2e-3, "m/s", "as test_sim_x_axis: the drive mode turns a one-step force shift into a ripple"),
@@ -128,13 +130,15 @@ FAIL_RUN_TOLERANCES = {
 #    with |F_d| ≤ (m (+ m_head for X))·acc + Fc + bv·v_rapid + |grav|.
 # 2. The column's response to an impulse. The linear chain head – column – carriage – drive spring
 #    – rotor (mass J_m·G²) – servo Kp·G² to ground; for z the head sits on k_z to the frame and the
-#    drive stretch is x_r + z_head − x_carriage (axis.BaseDrive). Undamped modes (mass-normalised φ_i,
+#    drive stretch is x_r + z_head − x_carriage (the Z Transmission with `base`). Undamped modes (mass-normalised φ_i,
 #    ω_i) give |out(t)| ≤ ΔJ·Σ_i |c_out·φ_i|·|φ_i(source)|/ω_i for all t, out = head − carriage (dx)
 #    or the head (dz). Damping (ζ 0.03 column, the drive's c, the servo's Kd) only lowers it. The
 #    column stiffness is its smallest over the Y travel (head at mid-span), which gives the largest
 #    response; within the run k changes with Y.x, which Golf and JS share to ≤ 0.2 µm.
 # 3. dz also has page/sim.js's Z friction acting on the carriage's velocity relative to the head
-#    (no reaction on the head), Golf's on its absolute velocity (gap 1 in mechanics.md). While the
+#    (no reaction on the head); when the bound was written Golf's acted on its absolute velocity
+#    (now the default is the same law as the JS, z_friction="head_no_reaction"; this term is kept
+#    as it was, so the bound did not change). While the
 #    Z carriage sticks, the two presliding states differ by the head's z travel over the stick,
 #    Δz_head ≤ ΔF_d/k_z with ΔF_d ≤ 2·Fc + m_Z·acc (friction reverses, inertia goes to zero), so
 #    the friction forces differ by ΔF_h ≤ min(2·Fc, (Fc/z_max)·Δz_head), held while it sticks: a
@@ -350,13 +354,33 @@ class MainsFailure(unittest.TestCase):
         self.assertIsNotNone(y["settle_s"])
 
     def test_brake_engages_after_its_delay(self):
+        """The Brake's delayed engagement is logged as Y_brake.apply.engage, queued by
+        Y_brake.apply when the mains fails."""
         P = params.load()
         for job, r in self.result.items():
-            times = [e["time"] for e in r["golf"]["events"]
-                     if any(a.get("target") == "Y_brake.engaged" and "queued_for" not in a for a in e["actions"])]
+            engage = [e for e in r["golf"]["events"] if e["id"] == "Y_brake.apply.engage"]
+            apply = [e for e in r["golf"]["events"] if e["id"] == "Y_brake.apply"]
             with self.subTest(job):
-                self.assertEqual(len(times), 1)
-                self.assertAlmostEqual(times[0], r["golf"]["t_f"] + P["fail"]["brake_delay"], delta=1e-9)
+                self.assertEqual(len(engage), 1)
+                self.assertEqual(len(apply), 1)
+                self.assertEqual(engage[0]["scheduled_by"], "Y_brake.apply")
+                self.assertTrue(any(a.get("target") == "Y_brake.engaged" for a in engage[0]["actions"]))
+                self.assertAlmostEqual(apply[0]["time"], r["golf"]["t_f"], delta=1e-9)
+                self.assertAlmostEqual(engage[0]["time"], r["golf"]["t_f"] + P["fail"]["brake_delay"], delta=1e-9)
+
+    def test_brake_delay_is_live(self):
+        """brake_delay is the live parameter Y_brake.delay (sensitivity variation 8 sets it on a
+        run of the same model): set before the failure, it moves the engagement."""
+        P = params.load()
+        m = machine_mod.job_model(P, "pfail")
+        run = m.compile().run()
+        m.rest(run)
+        delay = 2 * P["fail"]["brake_delay"]
+        run.set_parameter(m.brake.delay, delay)
+        run.advance(m.t_f + delay + 0.01)
+        engage = [e for e in run.events() if e["id"] == "Y_brake.apply.engage"]
+        self.assertEqual(len(engage), 1)
+        self.assertAlmostEqual(engage[0]["time"], m.t_f + delay, delta=1e-9)
 
     def test_energy_balance(self):
         for job, r in self.result.items():
