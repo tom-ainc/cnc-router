@@ -150,7 +150,8 @@ def free_drive(P, method="semi_implicit_euler"):
     en = run.energy()
     return {"method": method, "f_hz": f, "want_hz": want, "freq_err_pct": abs(f / want - 1) * 100,
             "energy_drift_pct": abs(e1 / e0 - 1) * 100, "E0_J": e0, "crossings": len(times),
-            "golf_energy": {k2: en[k2] for k2 in ("kinetic", "spring", "stored", "external_work", "dissipated", "residual")},
+            "golf_energy": {k2: en[k2] for k2 in ("kinetic", "spring", "stored", "external_work", "dissipated", "residual",
+                                                  "parametric_work")},
             "golf_residual_rel": abs(en["residual"]) / e0}
 
 
@@ -183,15 +184,16 @@ def at_rest(P, load_N=0.0):
     tool tip from where it starts, and the sag (tip − command). `load_N` is a steady cutting
     force on the carriage, so the operating point has a load to hold."""
     xm = x_axis.custom_model(P, [{"op": "dwell", "t": 0.5}])
-    xm.system.monitor("tip_max", "max", xm.tip_x, unit="µm", when=TIME > q(0, "s"))
-    xm.system.monitor("tip_min", "min", xm.tip_x, unit="µm", when=TIME > q(0, "s"))
+    xm.system.monitor("tip_max", "max", xm.tip_x, unit="µm")
+    xm.system.monitor("tip_min", "min", xm.tip_x, unit="µm")
     model = xm.compile()
     run = model.run()
     run.set_input(xm.axis.cut_force, load_N)
-    point = xm.rest(run)
-    run.reset()                                               # monitors start from the applied point
-    run.set_input(xm.axis.cut_force, load_N)
-    run.apply_operating_point(point)
+    # Before the first step, so the monitors start here. The test asks for residuals below 1e-8
+    # in each balance's own unit. Golf judges a residual against the size of the balance's terms
+    # (2508 rad/s² on the rotor with 300 N), and at its default 1e-9 of that it stops after one
+    # iteration at 1.5e-7 rad/s²; 1e-12 of it is 2.5e-9 rad/s².
+    point = xm.rest(run, tolerance=1e-12)
     p0 = run[xm.tip_x] * 1e6
     run.advance(0.5)
     mons = run.monitors()
@@ -361,7 +363,7 @@ def drooping_bus(P, fixture, C_scale=0.2):
 def reproducibility(P):
     """Checkpoint continuation, reset and chunked advances against an uninterrupted run (job
     pfail, X model: the mains fails at 9.0997 s, off the 0.1 ms step grid, and X trips 83 ms later).
-    Chunks by steps are compared bit for bit; chunks by seconds are reported (see the notes)."""
+    Chunks by steps and chunks by seconds are both compared bit for bit."""
     xm = x_axis.job_model(P, "pfail")
     model = xm.compile()
     ids = list(xm.names.values()) + [xm.axis.pid.integral, xm.axis.friction.elem.z]
@@ -374,8 +376,7 @@ def reproducibility(P):
     b = model.run()
     b.restore(cp)
     b.advance_steps(20000)
-    a.reset()
-    xm.rest(a)
+    a.reset()                                                 # returns to the operating point
     a.advance_steps(110000)
     c = model.run()
     xm.rest(c)
@@ -391,7 +392,7 @@ def reproducibility(P):
     return {"checkpoint_equal": b.values(ids) == ref and b.events() == ref_events,
             "reset_equal": a.values(ids) == ref and a.events() == ref_events,
             "chunked_equal": c.values(ids) == ref,
-            "seconds_chunked_equal": d.values(ids) == e.values(ids),
+            "seconds_chunked_equal": d.values(ids) == e.values(ids) and d.events() == e.events() and d.time == e.time,
             "seconds_chunked_end_cuts": cuts, "seconds_steps": [d.steps, e.steps],
             "seconds_chunked_max_dx_m": max(abs(u - v) for u, v in zip(d.values(ids[:1]), e.values(ids[:1]))),
             "checkpoint_bytes": len(cp), "time": a.time}
@@ -422,9 +423,9 @@ def timing(P, repeats=3):
     run = model.run()
     t3 = time.perf_counter()
     walls = []
+    xm.rest(run)
     for _ in range(repeats):
-        run.reset()
-        xm.rest(run)
+        run.reset()                                           # returns to the operating point
         s = time.perf_counter()
         pr = run.advance(xm.T)
         walls.append(time.perf_counter() - s)

@@ -9,6 +9,7 @@ Each states why a difference of that size can remain between two implementations
 equations, and why it would not change a requirement's result.
 """
 import json
+import math
 import os
 import subprocess
 import sys
@@ -172,6 +173,12 @@ class Evidence(unittest.TestCase):
             with self.subTest(method):
                 self.assertLess(r["freq_err_pct"], 0.1)          # R80 asks < 1 %
                 self.assertLess(r["energy_drift_pct"], 0.1)       # R81 asks < 0.1 %
+                en = r["golf_energy"]
+                self.assertEqual(en["parametric_work"], 0.0)     # constant stiffness
+                # the step's own energy error: semi-implicit Euler's energy oscillates within
+                # h·ω·(1 + h·ω)·E0 (rk4 is far inside it)
+                hw = 1e-4 * 2 * math.pi * r["want_hz"]
+                self.assertLess(abs(en["residual"]), hw * (1 + hw) * r["E0_J"])
 
     def test_steady_torque(self):
         r = verify.steady_torque(params.load())
@@ -184,6 +191,9 @@ class Evidence(unittest.TestCase):
                 # absolute, in each balance's unit (rad/s², m/s², rad·s/s): 1e-8 rad/s² moves the
                 # rotor 1e-9 rad in 0.5 s
                 self.assertLess(max(abs(x["value"]) for x in r["residuals"]), 1e-8)
+                # and Golf's own test at its default tolerance, against the size of each balance's terms
+                for x in r["residuals"]:
+                    self.assertLessEqual(abs(x["value"]), 1e-9 * max(1.0, x["scale"]), x["id"])
                 self.assertLess(r["worst_um"], 0.1)              # R83 asks < 0.1 µm
 
     def test_convergence(self):
@@ -207,15 +217,18 @@ class Evidence(unittest.TestCase):
         self.assertTrue(r["checkpoint_equal"])
         self.assertTrue(r["reset_equal"])
         self.assertTrue(r["chunked_equal"])          # chunks of whole steps
+        # chunks of 0.1 s through the off-grid mains failure and the trip: the steps return to
+        # the step grid after each event, so no chunk ends with a cut step
+        self.assertEqual(r["seconds_chunked_end_cuts"], 0)
+        self.assertEqual(r["seconds_steps"][0], r["seconds_steps"][1])
+        self.assertTrue(r["seconds_chunked_equal"])  # values, events and time, bit for bit
 
     def test_energy_accounting(self):
         r = verify.energy_report(params.load())
         for job, e in r.items():
             with self.subTest(job):
                 self.assertTrue(e["unaccounted"])               # the bus-rotor coupling is listed
-                # residual + parametric_work: under semi-implicit Euler Golf's spring work accumulator
-                # drifts into both terms with opposite signs (see docs/simulation-x-axis.md)
-                self.assertLess(abs(e["residual"] + e["parametric_work"]), 1e-3 * max(1.0, abs(e["external_work"])))
+                self.assertLess(abs(e["residual"]), 1e-3 * max(1.0, abs(e["external_work"])))
 
 
 if __name__ == "__main__":

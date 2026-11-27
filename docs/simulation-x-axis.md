@@ -35,7 +35,7 @@ when it compiles the model. Results come back in the unit that each variable or 
 | Torque limit | Pull-out curve in rpm × 2 motors. Beyond the table, power is constant (as in `sim.js`). An option scales it with the bus voltage. `sim.js` does not do this, so it is off by default. | table, Motor |
 | Output stage | Latched trip with a reason: bus undervoltage (20 V), bus overvoltage (100 V), position error (one turn), dropped out with the mains. | Latch (mode, reason, time) |
 | Rotor | Inertia, viscous drag and detent torque (as friction). | Inertia, Damper, Friction |
-| Drive | Spring and damper between rotor and carriage. The drive losses (η = 0.9) are a friction on the rotor whose limit follows the drive force. | Transmission, Friction |
+| Drive | Spring and damper between rotor and carriage. The drive losses (η = 0.9) are the transmission's friction on the rotor. Its limit follows the drive force, and its presliding damping follows the limit as in `sim.js`. | Transmission (efficiency, loss damping) |
 | Carriage | Mass, Coulomb friction (with a 5 µm presliding range), viscous drag, gravity (0 for X), cutting force input. | Mass, Friction, force sources |
 | Column | The head's modal mass on a spring k_x(y) = 3EIL/(a²b²) and damper to the carriage. Y is fixed. Positions are absolute, so the reaction acts on the carriage, as in `sim.js`. | Mass, Spring |
 | Supplies X1, X2 | Each supply feeds half of the X driver's power. Each has a 2.2 mF bus, a supply that cannot sink current, regeneration at 85 %, copper and idle losses, and its mains-side power. | Capacitor, current sources, signals |
@@ -46,7 +46,8 @@ friction deflections belong to their friction elements. The loop integral is a s
 trip is a mode.
 
 The holding torque at rest is not written by hand. An operating point solves the loop integral,
-the rotor angle and the carriage and head positions, so that nothing accelerates.
+the rotor angle and the carriage and head positions, so that nothing accelerates. It is applied as
+the run's initial state, so `reset()` returns to it and the monitors start from it.
 
 ## Comparison with page/sim.js
 
@@ -111,12 +112,12 @@ The differences have these causes:
 | Free vibration of the drive (lossless, loop open, spring loaded to 1000 N) | 153.723 Hz against 153.664 Hz from the two-mass formula: 0.039 % (JS 0.039 %). Energy drift 0.0013 % (JS 0.0013 %). With rk4: 0.00007 %. | R80 < 1 %, R81 < 0.1 % |
 | Torque at steady rapid speed | 0.911755 N·m against 0.911755 N·m by hand: 4e-6 % | R82 < 1 % |
 | At rest, no load | Operating point found at once. Nothing moves in 0.5 s. | R83 < 0.1 µm |
-| At rest, 300 N steady force on the carriage | Operating point in 2 iterations. The integral holds 1.5915 N·m = 300 N / G. The carriage sits 8.444 µm back (= F/k). Nothing moves in 0.5 s. | R83 |
+| At rest, 300 N steady force on the carriage | Operating point in 2 iterations, at a tolerance of 1e-12 of each balance's terms: rotor residual 3.6e-10 rad/s². At Golf's default (1e-9 of the terms) it stops after 1 iteration at 1.5e-7 rad/s², above the test's 1e-8. Elsewhere the default is used: every job starts unloaded, so it needs no iteration. The integral holds 1.5915 N·m = 300 N / G. The carriage sits 8.444 µm back (= F/k). Nothing moves in 0.5 s. | R83 |
 | Halving the step (rapids, pfail, pfail_drop) | Largest change 0.23 % (rapids X tip lag 164.7 → 165.1 µm). Each further halving changes results by half as much, as expected for this method. rk4 differs by at most 0.45 %. | R84 < 2 % |
 | Cutting force step, 300 N during a 6 m/min feed | Motor torque 0.82 → 2.59 N·m (+1.768 = F/(G·η)). Supply X1 power 19.3 → 37.8 W. Bus 57.990 → 57.981 V. Tool tip error peaks 80 µm more. | feedback from the load to the supply |
 | Drooping bus | See the next table. | feedback from the supply to the axis |
-| Checkpoint and reset | A run restored from a checkpoint, a run after reset, and a run advanced in 1000-step chunks all equal the uninterrupted run bit for bit, through the failure and the trip. | |
-| Energy (rapids) | Stored 7.40 J (bus capacitors), supplied 1670.84 J, dissipated 1670.88 J, residual 0.04 J. The energy from the buses to the rotor passes through the driver's power signals, so it is listed as unaccounted coupling, not as zero. | |
+| Checkpoint and reset | A run restored from a checkpoint, a run after reset (which returns to the operating point), and a run advanced in 1000-step chunks all equal the uninterrupted run bit for bit, through the failure and the trip. 110 advances of 0.1 s equal one advance of 11 s bit for bit (values, events and time): after the off-grid failure and trip the steps return to the 0.1 ms grid, so no chunk ends with a cut step. | |
+| Energy (rapids) | Stored 7.40 J (bus capacitors), supplied 1670.84 J, dissipated 1670.88 J, residual 0.043 J (pfail: 0.093 J). The parametric work, 0.00015 J, comes from the drive-loss friction limit, which follows the drive force; in the free vibration check (constant stiffness) it is exactly 0, and the residual there is 0.00016 J of 0.0141 J. The energy from the buses to the rotor passes through the driver's power signals, so it is listed as unaccounted coupling, not as zero. | |
 
 ### Drooping bus
 
@@ -133,7 +134,7 @@ Job `pfail`, with the bus capacitance at its nominal value and at one fifth:
 With the command frozen, the driver brakes X and sends the energy back to a bus whose supply cannot
 sink it. With less capacitance, the bus rises to 100 V and the driver trips on overvoltage. X then
 coasts 53 mm instead of stopping in 6 mm. With the command still running, the driver drives X from
-its bus until the bus falls to 20 V. When the torque limit follows the bus voltage, only 2.23 N·m
+its bus until the bus falls to 20 V. When the torque limit follows the bus voltage, only 2.22 N·m
 of the 6.39 N·m pull-out torque is left at the trip. The cruise needs only 0.9 N·m, so the motion
 does not change.
 
@@ -145,10 +146,11 @@ does not change.
 | Build the model in Python | 2 ms | - |
 | Compile | 3.6 ms | - |
 | New run / reset / operating point | 0.01 ms / 0.01 ms / 0.1 ms | - |
-| `rapids` job, 54.27 s simulated, 542 735 steps | 0.53 s, 1.0 µs per step, 100× real time | 6.93 s, 12.8 µs per step |
+| `rapids` job, 54.27 s simulated, 542 735 steps | 0.63 s, 1.16 µs per step, 86× real time | 6.93 s, 12.8 µs per step |
 
 This is not a like-for-like comparison: the JavaScript figure is for all three axes, the spindle
-and the structure.
+and the structure. The Golf figure was measured on a loaded machine. On the same machine at the same
+time, the Golf build before the energy and step-grid fixes ran the job at 1.01 µs per step.
 
 ## Limits and open points
 
@@ -161,15 +163,23 @@ and the structure.
   constants of the loop; 2 is the limit). This sets the largest step that the model can use.
 - The option that makes the pull-out torque follow the bus voltage is not in `sim.js`. It is off
   unless a study switches it on.
-- Golf issues found during this step are recorded for the Golf maintainers (energy bookkeeping
-  under the default integrator, step grid after an event, transmission loss damping, the loop
-  integral's start value after a reset, operating-point tolerance, monitor sample at reset). The
-  router code works around each of them; none changes a result above.
+- Golf issues found during this step, and their state:
+
+  | # | Issue | State |
+  | --- | --- | --- |
+  | 1 | Energy bookkeeping under semi-implicit Euler: the spring work drifted into the residual and the parametric work with opposite signs | Fixed in Golf. The tests check the residual alone; parametric work is exactly 0 with constant stiffness. |
+  | 2 | The step grid moved to the time of an off-grid event, so chunks of 0.1 s cut steps | Fixed in Golf. Chunks of 0.1 s equal one long advance bit for bit. |
+  | 3 | `Transmission(efficiency=...)` gave its loss friction no presliding damping | Fixed in Golf (`loss_damping`). The drive uses it; the separate rotor friction is gone. |
+  | 4 | `reset()` returned the loop integral to 0 | Fixed in Golf. The operating point is applied with `initial=True`, so `reset()` returns to it. |
+  | 5 | The operating-point tolerance was absolute per balance unit (the router used 1e-8) | Fixed in Golf (residuals judged against the size of each balance's terms). The default tolerance is used. |
+  | 6 | Monitors took a sample at reset, before the operating point | Fixed in Golf. The monitors start at the applied operating point; `when=TIME > 0` is gone. |
+  | 7 | A signal declared in `%` holds a fraction, so a hand-written factor 100 reads back 100× too large | Open (usability). |
+  | 8 | Golf's `Supply` and `PowerSink` are not the power-law supply and bus of `sim.js` | Open (library). The router builds both from current sources. |
 
 ## How to run
 
 ```bash
-uv run python -m unittest tests.test_sim_x_axis -v      # 13 tests, about 18 s; needs node
+uv run python -m unittest tests.test_sim_x_axis -v      # 13 tests, 20-40 s; needs node
 uv run python tools/sim_x_axis_report.py --out x.json   # every number above
 ```
 

@@ -3,7 +3,8 @@ the drive (belt, rack or screw) and the carriage. Ported from page/sim.js `axis(
 
 States and their one owner each:
 - rotor angle and speed, carriage position and velocity: network nodes (Inertia, Mass);
-- friction presliding deflections (detent, drive loss, carriage): network friction elements;
+- friction presliding deflections (detent, drive loss, carriage): network friction elements
+  (the drive loss is the Transmission's efficiency friction);
 - the position loop's integral: a signal-graph state (PID), clamped to ±integral_limit;
 - the output stage trip: a mode (Latch) with a reason code and time.
 
@@ -75,16 +76,20 @@ class Axis(Component):
 
         # ---- drive: spring and damper between rotor (1/G m per rad) and carriage, losses on the motor side
         ratio = self.parameter("ratio", 1 / a["G"], "m/rad", provenance="1/G")
-        self.drive = Transmission(self, "drive", self.rotor.node, self.carriage.node, ratio,
-                                  stiffness=quantity(f"axes.{key}.k"), damping=quantity(f"axes.{key}.c"))
-        self.F_d = self.drive.force
         eta = self.parameter("eta", *quantity(f"axes.{key}.eta"))
         lz = self.parameter("loss_z_max", *sp.JS_CONSTANTS["loss_z_max"])
-        loss_limit = self.signal("loss_limit", abs(self.F_d) * ratio * (1 / eta - 1), "N·m")
-        # Written here rather than with Transmission(efficiency=...) because that component gives
-        # its loss friction no presliding damping (see docs/simulation-x-axis.md, Golf issues).
-        self.loss = Friction(self, "loss", self.rotor.node, limit=loss_limit, z_max=lz,
-                             damping=presliding_damping(loss_limit, lz, J, zeta))
+        # The loss friction's damping follows its limit, |F_d|·(1/G)·(1/η − 1), so it refers to
+        # the drive force before the Transmission declares it (checked below).
+        F_d = gs.Var(f"{self.id('drive')}.compliance.through", "N", "network")
+        loss_limit = abs(F_d) * ratio * (1 / eta - 1)
+        self.drive = Transmission(self, "drive", self.rotor.node, self.carriage.node, ratio,
+                                  stiffness=quantity(f"axes.{key}.k"), damping=quantity(f"axes.{key}.c"),
+                                  efficiency=eta, z_max=lz,
+                                  loss_damping=presliding_damping(loss_limit, lz, J, zeta))
+        if self.drive.force != F_d:
+            raise RuntimeError(f"{self.path}: the drive force is {self.drive.force.id}, not {F_d.id}")
+        self.F_d = self.drive.force
+        self.loss = self.drive.loss
 
         # ---- driver: position loop, pull-out limit, output stage
         gains = sp.servo_gains(P, key)

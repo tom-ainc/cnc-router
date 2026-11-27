@@ -143,18 +143,21 @@ class XModel:
         return self.system.compile()
 
     # --------------------------------------------------------------- operating point at rest
-    def rest(self, run, tolerance=1e-8):
-        """Solves the state at rest (nothing moves) and applies it: the loop's integral, the rotor
-        angle and the carriage and head positions, so that the integral, the rotor, the carriage
-        and the head have zero rates. Returns the solution with its residuals."""
+    def rest(self, run, tolerance=None):
+        """Solves the state at rest (nothing moves) and applies it as the run's initial state: the
+        loop's integral, the rotor angle and the carriage and head positions, so that the
+        integral, the rotor, the carriage and the head have zero rates. `run.reset()` returns to
+        it. `tolerance` is relative to the size of each balance's terms (Golf's default when not
+        given). Returns the solution with its residuals."""
         X = self.axis
         free = [X.pid.integral, X.rotor.node.position, X.carriage.node.position]
         balance = [X.pid.integral, X.rotor.node.across, X.carriage.node.across]
         if self.column is not None:
             free.append(self.column.head.node.position)
             balance.append(self.column.head.node.across)
-        point = run.operating_point(free, balance, tolerance=tolerance)
-        run.apply_operating_point(point)
+        kw = {} if tolerance is None else {"tolerance": tolerance}
+        point = run.operating_point(free, balance, **kw)
+        run.apply_operating_point(point, initial=True)
         return point
 
 
