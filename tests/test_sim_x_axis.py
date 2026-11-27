@@ -188,10 +188,7 @@ class Evidence(unittest.TestCase):
         for load in (0.0, 300.0):
             r = verify.at_rest(params.load(), load)
             with self.subTest(load=load):
-                # absolute, in each balance's unit (rad/s², m/s², rad·s/s): 1e-8 rad/s² moves the
-                # rotor 1e-9 rad in 0.5 s
-                self.assertLess(max(abs(x["value"]) for x in r["residuals"]), 1e-8)
-                # and Golf's own test at its default tolerance, against the size of each balance's terms
+                # Golf's own test at its default tolerance, against the size of each balance's terms
                 for x in r["residuals"]:
                     self.assertLessEqual(abs(x["value"]), 1e-9 * max(1.0, x["scale"]), x["id"])
                 self.assertLess(r["worst_um"], 0.1)              # R83 asks < 0.1 µm

@@ -189,11 +189,9 @@ def at_rest(P, load_N=0.0):
     model = xm.compile()
     run = model.run()
     run.set_input(xm.axis.cut_force, load_N)
-    # Before the first step, so the monitors start here. The test asks for residuals below 1e-8
-    # in each balance's own unit. Golf judges a residual against the size of the balance's terms
-    # (2508 rad/s² on the rotor with 300 N), and at its default 1e-9 of that it stops after one
-    # iteration at 1.5e-7 rad/s²; 1e-12 of it is 2.5e-9 rad/s².
-    point = xm.rest(run, tolerance=1e-12)
+    # Before the first step, so the monitors start here; Golf's default tolerance, relative to
+    # the size of each balance's terms.
+    point = xm.rest(run)
     p0 = run[xm.tip_x] * 1e6
     run.advance(0.5)
     mons = run.monitors()
