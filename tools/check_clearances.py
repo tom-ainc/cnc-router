@@ -1,11 +1,16 @@
 """Run the router's Golf simulation clearance requirements without writing reports.
 
-Run from the project root with Python that can import nightly's golf_py.
+Run from the project root: uv run python tools/check_clearances.py
+--write-recordings regenerates every full-path sweep and its contact witnesses.
 """
 import importlib
+import json
 from pathlib import Path
 import sys
 
+from _golf import require_simulation
+
+require_simulation()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import se
@@ -21,6 +26,17 @@ def main():
         if stage == "cnc.checks.toolchange":
             break
     failed = False
+    if "--write-recordings" in sys.argv:
+        from cnc.system.requirements import SWEEPS
+        path = Path("page/viewer_data.json")
+        data = se.PageView("Router")
+        data.update(json.loads(path.read_text()))
+        names = {"R11": "gantry and head", "R12": "gantry and head", "R13": "head",
+                 "R37": "counterweight", "R39": "Z axis and spindle", "R52": "head", "R54": "held tool"}
+        data.recordings([dict(req=s["req"], case=s["case"], title=s["text"], moving=names[s["req"]],
+                              obstruction=s["obstruction"], recording=s["report"].recording())
+                         for s in SWEEPS], max_mb=None)
+        path.write_text(json.dumps(data))
     for ident in REQUIREMENTS:
         cases = se._m().results[ident]
         for case, result in cases.items():

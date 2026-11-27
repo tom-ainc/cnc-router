@@ -1,6 +1,8 @@
 """Run router.py in plain Python (no golf runner): golf's names and a no-op show() are put in builtins.
    python dev.py [probe.py ...]  - each probe runs afterwards with the design's names (cnc.design.namespace())."""
 import builtins, sys, time, runpy, os
+from tools._golf import require_simulation
+require_simulation()
 import golf_py
 for n in dir(golf_py):
     if not n.startswith("_"):

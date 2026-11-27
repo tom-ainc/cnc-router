@@ -3,8 +3,9 @@
 The model itself is page/sim.js: one implementation, run live in the page and here under Node, so the requirements are
 checked on exactly the model the page shows. Parameters not set by the design are assumptions, each named below.
 
-Golf's rigid-body simulation API now handles geometric travel checks in cnc.clearance. R69-R84 remain here because
-they need the flexible drives, electrical buses, spindle and power-failure model, which that API does not provide.
+Golf CCD observes the actual axis states through the same block in headless runs and live page runs.
+The CAD comes from cnc.parts.items. Electrical, flexible-drive and spindle dynamics stay in sim.js;
+Golf currently lacks the force-input API needed to replace those mechanical integrators.
 """
 import hashlib, json, math, os, subprocess, tempfile
 
@@ -130,12 +131,18 @@ def params(g):
 
 
 def run(P):
-    """Every job to its end under Node; the measures the requirements read."""
+    """Every job through the shared JS plant and native Golf CCD observer."""
+    from cnc.plant_ccd import design_bodies
+    from cnc.ccd_service import serve
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(P, f)
         path = f.name
     try:
-        out = subprocess.run(["node", SIM_JS, path], capture_output=True, text=True, timeout=600)
+        bodies, reference = design_bodies()
+        with serve(bodies, reference) as url:
+            env = dict(os.environ, ROUTER_CCD_URL=url + "/api/ccd")
+            out = subprocess.run(["node", SIM_JS, path], capture_output=True, text=True,
+                                 timeout=3600, env=env)
     finally:
         os.unlink(path)
     if out.returncode:

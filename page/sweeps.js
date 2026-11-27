@@ -31,9 +31,11 @@ body.sw-mode #sw-over { display: block; }
 .sw-row .r.ok { color: var(--ok, #2f8a4c); }
 .sw-key { display: flex; gap: 12px; flex-wrap: wrap; padding: 6px 14px 8px; font-size: 12px; color: var(--muted); }
 .sw-key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.sw-events { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; }
+.sw-event.sel { border: 2px solid #d64545; color: #d64545; }
 .sw-msg { padding: 8px 14px; font-size: 12.5px; color: var(--muted); }
 `);
-  const MOVING = "#2f6fd6", HIT = "#d64545", FIXED = "#9aa1a9";
+  const OBSTACLE = "#c88720", MOVING = "#2f6fd6", HIT = "#d64545", FIXED = "#9aa1a9";
 
   comp.init = function (P) {
     const { V, $, items, setItem, clearAnnot, highlight, viewer } = P;
@@ -42,8 +44,12 @@ body.sw-mode #sw-over { display: block; }
     const byReq = {};
     for (const s of SIMS) (byReq[s.req] ||= []).push(s);
     const texts = {};                                   // shared geometry files, fetched once
-    const text = (url) => texts[url] ||= fetch(url).then(r => { if (!r.ok) throw new Error("could not load " + url); return r.text(); });
+    const text = (url) => texts[url] ||= fetch(url).then(r => { if (!r.ok) throw new Error("could not load " + url); return r.text(); }).catch(e => { delete texts[url]; throw e; });
     let active = false, sel = null, playback = null, inspector = null, ticket = 0;
+    let unsubscribe = null, markers = [], selectedEvent = -1;
+    const clearMarkers = () => { markers.forEach(m => m.remove()); markers = []; };
+    const geometry = new Map();                          // shared meshes, not just shared downloaded text
+    let loading = Promise.resolve();
     const loaded = new Map();                           // recording index -> its playback, kept hidden when not shown
     const over = document.createElement("div"); over.id = "sw-over"; P.view.appendChild(over);
     const hide = (pb) => { pb.pause(); for (const m of pb.models.values()) m.style({ visible: false }); };
@@ -58,11 +64,43 @@ body.sw-mode #sw-over { display: block; }
       const o = s.obstruction;
       if (!o) return `The ${s.moving} clears every fixed part over the whole travel.`;
       return (o.path_fraction || 0) <= 1e-9
-        ? `The ${s.moving} already touches or overlaps <b>${o.part}</b> where the travel starts, so it cannot move at all.`
+        ? `The ${s.moving} already touches or overlaps <b>${o.part}</b> where the travel starts, so the checked assembly path is blocked. Diagnostic playback continues through contact.`
         : `The ${s.moving} runs into <b>${o.part}</b> ${(o.path_fraction * 100).toFixed(1)} % of the way along its travel.`;
     }
 
+    function showContact(pb, s, index, focus = false) {
+      const events = s.contacts || pb.events;
+      const event = events[index];
+      selectedEvent = index;
+      clearMarkers();
+      const pair = new Set(event?.parts || []);
+      for (const [name, model] of pb.models) {
+        const moving = name === s.moving, hit = pair.has(name);
+        model.style({ visible: true, color: moving ? MOVING : hit ? OBSTACLE : FIXED,
+                      opacity: hit ? (moving ? 0.35 : 0.9) : event ? 0.04 : moving ? 0.8 : 0.25,
+                      outline: "none" });
+      }
+      document.querySelectorAll(".sw-event").forEach((el, i) => el.classList.toggle("sel", i === index));
+      if (!event) return;
+      // These are CAD nearest-surface witnesses at the CCD hit pose, not a force manifold.
+      const points = event.points_mm;
+      if (points?.length === 2) {
+        markers.push(viewer.addPoint({ position: points[0], diameter: 14, color: HIT,
+                                     front: true, label: `Contact at ${event.time_seconds.toFixed(2)} s: ${event.part || event.parts[1]}` }));
+        if (Math.hypot(...points[0].map((v, k) => v - points[1][k])) > 0.01)
+          markers.push(viewer.addLine({ points, color: HIT, width: 4, front: true }));
+        if (focus) {
+          const centre = points[0].map((v, k) => (v + points[1][k]) / 2);
+          viewer.camera.fit({ bounds: () => ({ min: centre.map(v => v - 100), max: centre.map(v => v + 100) }) });
+        }
+      } else if (focus) {
+        const model = pb.models.get(event.parts[1]);
+        if (model) viewer.camera.fit(model);
+      }
+    }
+
     function unload() {
+      unsubscribe?.(); unsubscribe = null; clearMarkers(); selectedEvent = -1;
       if (inspector) { try { inspector.dispose(); } catch (e) { console.error(e); } inspector = null; }
       if (playback) { hide(playback); playback = null; }
       over.innerHTML = ""; $("sw-stage").innerHTML = "";
@@ -77,28 +115,64 @@ body.sw-mode #sw-over { display: block; }
       try {
         let pb = loaded.get(i);
         if (!pb) {
-          const rec = await (await fetch(s.file)).json();
-          const base = s.file.replace(/[^/]*$/, "");
-          await Promise.all(rec.parts.map(async p => { if (p.transfer_file) { p.transfer = await text(base + p.transfer_file); delete p.transfer_file; } }));
-          pb = await P.cinema.loadSimulation(viewer, rec);
+          // Serialize selections so an obsolete request cannot move shared models
+          // under the active playback. Cancel before expensive decoding when possible.
+          const task = loading.catch(() => {}).then(async () => {
+            if (my !== ticket || !active) return null;
+            const response = await fetch(s.file);
+            if (!response.ok) throw new Error("could not load " + s.file);
+            const rec = await response.json(), base = s.file.replace(/[^/]*$/, "");
+            await Promise.all(rec.parts.map(async p => {
+              if (p.transfer_file) p.transfer = await text(base + p.transfer_file);
+            }));
+            if (my !== ticket || !active) return null;
+            const models = new Map(), occurrences = new Map();
+            for (const part of rec.parts) {
+              if (my !== ticket || !active) return null;
+              const source = part.transfer_file ? base + part.transfer_file : part.transfer;
+              const ordinal = occurrences.get(source) || 0; occurrences.set(source, ordinal + 1);
+              const key = source + ":" + ordinal;
+              let model = geometry.get(key);
+              if (!model) {
+                model = await viewer.load(Uint8Array.from(atob(part.transfer), c => c.charCodeAt(0)));
+                model.style({ visible: false }); geometry.set(key, model);
+              }
+              models.set(part.name, model); delete part.transfer_file;
+            }
+            if (my !== ticket || !active) return null;
+            return new P.cinema.SimulationPlayback(rec, models);
+          });
+          loading = task;
+          pb = await task;
+          if (!pb) return;
           loaded.set(i, pb);
         }
-        if (my !== ticket || !active) { hide(pb); return; }
+        if (my !== ticket || !active) return;
         playback = pb; pb.seek(pb.startTime);
-        // the moving part blue, what blocks it red and outlined, the rest grey: set before the inspector, which keeps them
-        const hit = s.obstruction && s.obstruction.part;
-        for (const [name, m] of pb.models) {
-          if (name === s.moving) m.style({ visible: true, color: MOVING, opacity: 1, outline: hit ? HIT : "none" });
-          else if (name === hit) m.style({ visible: true, color: HIT, opacity: 1, outline: HIT });
-          else m.style({ visible: true, color: FIXED, opacity: 0.45, outline: "none" });
-        }
-        $("sw-stage").innerHTML = `<div class="sw-key"><span><i style="background:${MOVING}"></i>${s.moving}, moving</span>` +
-          (hit ? `<span><i style="background:${HIT}"></i>${hit}, in the way</span>` : "") + `<span><i style="background:${FIXED}"></i>fixed parts</span></div>` +
-          `<div class="sw-what"><b>${s.req}</b> ${s.case}: ${describe(s)} <span class="m">golf Simulation recording, ${s.frames} frames${s.seconds ? `, ${s.seconds} s` : ""}.</span></div>`;
+        const events = s.contacts || pb.events;
+        $("sw-stage").innerHTML = `<div class="sw-key"><span><i style="background:${MOVING}"></i>${s.moving}</span>` +
+          `<span><i style="background:${OBSTACLE}"></i>contacting fixture</span><span><i style="background:${HIT}"></i>contact point only</span>` +
+          `<button type="button" id="sw-fit">Show whole path</button></div>` +
+          `<div class="sw-what"><b>${s.req}</b> ${s.case}: ${describe(s)} ` +
+          `<span class="m">Prescribed path, no collision response. First contact with each fixture is checked over the full translation.</span></div>` +
+          `<div class="sw-events">${events.map((e, j) => `<button type="button" class="sw-event" data-event="${j}">` +
+            `${e.parts[1]} · ${e.time_seconds.toFixed(2)} s · focus contact</button>`).join("")}</div>`;
+        $("sw-fit").onclick = () => { showContact(pb, s, -1); viewer.camera.fit(); };
+        document.querySelectorAll(".sw-event").forEach(button => button.onclick = () => {
+          const index = +button.dataset.event;
+          pb.pause(); pb.seek(events[index].time_seconds); showContact(pb, s, index, true);
+        });
+        showContact(pb, s, -1);
+        unsubscribe = pb.onChange(() => {
+          let index = -1;
+          events.forEach((e, j) => { if (e.time_seconds <= pb.currentTime + 1e-7) index = j; });
+          if (index !== selectedEvent) showContact(pb, s, index);
+        });
         inspector = P.cinema.createSimulationInspector(over, pb, { viewer });
         P.resize && P.resize();
-        viewer.camera.fit();
-        if (s.seconds > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) pb.play(1);
+        if (events.length) { pb.seek(events[0].time_seconds); showContact(pb, s, 0, true); }
+        else viewer.camera.fit();
+        if (!events.length && s.seconds > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) pb.play(1);
       } catch (e) {
         console.error(e);
         if (my === ticket) $("sw-stage").innerHTML = `<div class="sw-msg">Could not play this recording: ${e.message}</div>`;
@@ -124,7 +198,7 @@ body.sw-mode #sw-over { display: block; }
       const reqText = (id) => (P.reqs.find(r => r.id === id) || {}).text || "";
       const left = V.sims_left_out ? ` ${V.sims_left_out} clear cases are left out for size; every case is in the requirement's results.` : "";
       $("p-sweeps").innerHTML = `<div class="sw-head">Each travel check sweeps the moving parts along their travel against the fixed parts with golf's
-        Simulation (continuous, surface meshes). Pick a case to play its recording.${left}</div>` +
+        Simulation (continuous surface-mesh CCD). Playback shows the entire prescribed path, continuing through collisions. Select a contact to zoom to its surfaces.${left}</div>` +
         Object.keys(byReq).sort((a, b) => num(a) - num(b)).map(id => `<div class="sw-req"><p class="t">${P.reqChip(id)} ${reqText(id)}</p>` +
           byReq[id].map(s => { const [k, t] = result(s); return `<div class="sw-row" id="sw-row-${s.i}" data-i="${s.i}"><span>${s.case}</span><span class="r ${k}">${t}</span></div>`; }).join("") +
           `</div>`).join("") || `<div class="sw-msg">No recordings.</div>`;

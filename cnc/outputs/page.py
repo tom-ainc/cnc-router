@@ -245,10 +245,12 @@ for _z in viz.values():                                     # centres of gravity
         _z["marks"] = [[cgs[0], "CG, head low"], [cgs[1], "CG, head high"]]
 # the travel checks' golf Simulation recordings, played back by page/sweeps.js with golf's viewer
 from cnc.system.requirements import SWEEPS
+from cnc.plant_ccd import design_digest
+V["sim"]["cad_digest"] = design_digest()
 _MOVING = {"R11": "gantry and head", "R12": "gantry and head", "R13": "head", "R37": "counterweight",
            "R39": "Z axis and spindle", "R52": "head", "R54": "held tool"}
 _t_rec = _time.time()
 _mb = V.recordings([dict(req=s["req"], case=s["case"], title=s["text"], moving=_MOVING.get(s["req"], "moving"),
-                         obstruction=s["obstruction"], recording=s["sim"].assembly_recording(s["report"], 3.0)) for s in SWEEPS], max_mb=11)
+                         obstruction=s["obstruction"], recording=s["report"].recording(3.0)) for s in SWEEPS], max_mb=None)
 print(f"sweep recordings: {len(V['sims'])} of {len(SWEEPS)}, {_mb:.1f} MB in {_time.time() - _t_rec:.0f} s")
 V.write()                                                   # page/viewer_data.json; report() adds page/data.js

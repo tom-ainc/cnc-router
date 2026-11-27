@@ -1,5 +1,6 @@
 """Regression cases for the router's Golf surface-mesh sweeps."""
 import unittest
+import json
 
 from golf_py import FailedError, InvalidArgumentError, Location, Part
 
@@ -11,6 +12,20 @@ def cube(size, x=0, y=0, z=0):
 
 
 class ClearanceTests(unittest.TestCase):
+    def test_recording_continues_past_initial_contact_to_later_obstacle(self):
+        report = sweep(cube(1), {"initial": cube(1), "later": cube(1, x=5)}, (10, 0, 0))
+        self.assertEqual(report.completed_steps(), 0)
+        with self.assertRaises(FailedError):
+            report.check_clear()
+        rec = json.loads(report.recording(3))
+        self.assertEqual([e["part"] for e in rec["events"]], ["initial", "later"])
+        self.assertAlmostEqual(rec["events"][1]["time_seconds"], 1.2)
+        self.assertEqual(rec["frames"][-1]["time_seconds"], 3)
+        moving = next(p for p in rec["frames"][-1]["parts"] if p["name"] == "__moving__")
+        self.assertEqual(moving["position_mm"], [10, 0, 0])
+        self.assertFalse(rec["diagnostic"]["collision_response"])
+        self.assertEqual(len(rec["events"][1]["points_mm"]), 2)
+
     def test_obstruction_between_old_sample_positions(self):
         # Nine samples over 80 mm miss the obstacle at x=5 entirely.
         report = sweep(cube(1), {"thin stop": cube(1, x=5)}, (80, 0, 0))

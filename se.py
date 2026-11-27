@@ -417,7 +417,8 @@ class PageView(dict):
         recording to <folder>/<n>.json with "transfer_file" in place of the geometry. Obstructed sweeps go first, then
         each requirement's first case, then the rest; when the files would pass max_mb only clear ones are left out
         (V["sims_left_out"] counts them; the artifact holds 64 MiB in all, so give what the golf models leave). Sets
-        V["sims"] = [{req, case, title, file, obstruction, moving, frames, seconds}]. Returns the MB written."""
+        max_mb=None keeps every case. V["sims"] also carries contact witnesses and diagnostic-path metadata.
+        Returns the MB written."""
         import hashlib
         import json
         import os
@@ -450,7 +451,7 @@ class PageView(dict):
                     new += len(p["transfer"])
                 p["_h"], p["_t"] = h, p.pop("transfer")
             body = json.dumps(rec, separators=(",", ":"))
-            if total + new + len(body) > max_mb * 1e6 and sw.get("obstruction") is None:
+            if max_mb is not None and total + new + len(body) > max_mb * 1e6 and sw.get("obstruction") is None:
                 left += 1
                 continue
             for p in rec["parts"]:
@@ -466,7 +467,8 @@ class PageView(dict):
             total += new + len(body)
             index.append(dict(req=sw["req"], case=sw.get("case", ""), title=sw.get("title", ""), file=f"{rel}/{n}.json",
                               obstruction=sw.get("obstruction"), moving=sw.get("moving"), kind=rec["kind"],
-                              frames=len(rec["frames"]), seconds=rec["frames"][-1]["time_seconds"]))
+                              frames=len(rec["frames"]), seconds=rec["frames"][-1]["time_seconds"],
+                              diagnostic=rec.get("diagnostic"), contacts=rec["events"]))
         self["sims"] = index
         self["sims_left_out"] = left
         return total / 1e6

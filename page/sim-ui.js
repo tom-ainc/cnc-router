@@ -91,7 +91,13 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   const SIM_JOBS = SIMP ? MODEL.jobs(SIMP) : {};
   const U = SIMP && MODEL.ui ? MODEL.ui(SIMP) : {};
   const UP = U.pose || { keys: [], ref: [], act: [], scale: 1 };
+  let golfCCD = false;
+  fetch("/api/ccd").then(r => r.ok ? r.json() : null).then(info => {
+    golfCCD = info?.backend === "golf" && !!V.sim?.cad_digest && info.cad_digest === V.sim.cad_digest;
+    if (golfCCD && SR && !simRun) simLoad(simJob);
+  }).catch(() => {});
   let SR = null, simOn = false, simRun = false, simSpeed = 1, simDiag = "top", simJob = U.firstJob || Object.keys(SIM_JOBS)[0], simErr = 1, simWin = 20;
+  let simContactPose = null;
   let simTOff = 0, simLastReal = 0, simMeter = null, simSeeking = false, simShowVals = false;
   const simProbe = [];
   let simFeed = 1, simAcc = 1;
@@ -169,12 +175,26 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   const traceShow = (on) => { trace.on = on; traceDraw(true); };
 
   // ---- a run
+  let contactIsolated = false;
+  function clearContact() {
+    simContactPose = null; Page.overlay("plant-contact", null);
+    if (contactIsolated) {
+      for (const name of Object.keys(P.items)) P.setItem(name, { visible: true, hot: false });
+      highlight(P.focus ? P.focusParts() : null);
+      contactIsolated = false;
+    }
+  }
   function simLoad(job, opt) {
     opt = opt || {};
     if (!SIMP) return;
+    clearContact();
+    SR?.M.ccd?.cancel();
     simJob = job || simJob; simRun = false; simSeeking = false; simBuffering = false; simJog = null;
+    Page.overlay("plant-contact", null);
+    if ($("sim-ccd-events")) { $("sim-ccd-events").replaceChildren(); delete $("sim-ccd-events").dataset.count; }
     const P = JSON.parse(JSON.stringify(SIMP));
     SR = MODEL.Run(P, opt.custom ? null : simJob, { feed: simFeed, acc: simAcc, custom: opt.custom, start: opt.start });
+    if (golfCCD) MODEL.attachCCD(SR.M, MODEL.httpCCD("/api/ccd"));
     SR.P = P; SR.start = (opt.start || (U.jog || {}).start || []).slice();
     if (!opt.keep) { recReset(SR.M.names.length); simTOff = 0; simTp = 0; simMeter = MODEL.Meter(P); traceReset(SR.M.planner.plan); }
     else { simTOff = REC.n ? REC.t[REC.n - 1] : 0; REC.next = simTOff + REC.dt; traceAppendPlan(SR.M.planner.plan); }
@@ -192,27 +212,24 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   const PLAY_MS = 12, BUF_MS = 30;                    // computing per frame while playing, and while waiting
   const tcNow = () => SR ? SR.M.t + simTOff : 0, tEnd = () => SR ? SR.T + simTOff : 0, simDone = () => SR && SR.M.t >= SR.T - 1e-9;
   function simCompute(ms) {
-    if (!SR || simDone()) return;
+    if (!SR) return;
+    const ccd = SR.M.ccd;
+    ccdStatus();
+    if (ccd?.error) { simRun = false; return; }
+    if (simDone()) { if (ccd?.buffer.length) ccd.flush().catch(() => {}); return; }
     const M = SR.M, P = SR.P, t0 = performance.now(), m0 = M.t;
-    while (M.t < SR.T) {
-      for (let i = 0; i < 50 && M.t < SR.T; i++) { M.step(); MODEL.measure(M, simMeter, P); recStep(M.v, M.t + simTOff); traceStep(M); }
+    // Preview the plant while its asynchronous contact observer checks every
+    // segment. Limit speculative computation when paused or playing normally.
+    const until = simSeeking ? SR.T : Math.min(SR.T, simTp - simTOff + 0.5);
+    while (M.t < until) {
+      for (let i = 0; i < 50 && M.t < until; i++) { M.step(); MODEL.measure(M, simMeter, P); recStep(M.v, M.t + simTOff); traceStep(M); }
       if (performance.now() - t0 > ms) break;
     }
     const el = performance.now() - t0;
     if (el > 1) simCs = simCs ? 0.85 * simCs + 0.15 * (M.t - m0) / el : (M.t - m0) / el;     // simulated s per ms of computing
   }
-  const playRate = () => simCs * PLAY_MS / Math.max(simFrameMs, 16) * 1000;              // simulated s per real s, while playing
   function simReady() {
-    if (simDone()) return true;
-    if (simFrames < 10 || !simCs) return false;                                             // not measured yet
-    const r = playRate(), tc = tcNow(), T = tEnd();
-    if (tc - simTp < Math.min(0.3 * simSpeed, T - simTp)) return false;                    // a little lead, for jitter
-    return (T - tc) / Math.max(r, 1e-9) <= 0.85 * (T - simTp) / simSpeed;                   // it finishes before the playback catches up
-  }
-  function simWait() {                                                                        // seconds of real time until playback can start
-    const r = playRate(), rb = simCs * BUF_MS / Math.max(simFrameMs, BUF_MS + 4) * 1000, T = tEnd();
-    const need = T - 0.85 * r * (T - simTp) / simSpeed;
-    return Math.max(0, (Math.max(need, simTp + 0.3 * simSpeed) - tcNow()) / Math.max(rb, 1e-9));
+    return simDone() || tcNow() - simTp >= Math.min(0.05 * simSpeed, tEnd() - simTp);
   }
   function simAdvance(dtReal) {
     if (!SR) return;
@@ -240,6 +257,7 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   function simPose(force) {
     if (!SR) return;
     if (!force && (++simPoseTick % 2)) return;
+    if (simContactPose) { UP.keys.forEach((key, i) => { pose[key] = simContactPose[i]; }); applyPose(); return; }
     const M = SR.M, kb = recK(simTp), ix = (n) => recVal(kb, M.index.get(n)), k = simErr;
     const r = UP.ref.map(ix), a = UP.act.map(ix);
     UP.keys.forEach((key, i) => { pose[key] = UP.scale * (r[i] + (a[i] - r[i]) * k); });
@@ -247,13 +265,14 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   }
   function simSeek(t, then) {                           // compute ahead without drawing, then play from a moment worth looking at
     if (!SR) return;
-    simSeeking = true; simRun = false;
+    clearContact(); simSeeking = true; simRun = false;
     const target = Math.min(t, SR.T) + simTOff;
     const chunk = () => {
       if (!simSeeking) return;
       simCompute(40);
       $("sim-t").textContent = `computing ahead… ${tcNow().toFixed(1)} of ${target.toFixed(1)} s`;
-      if (tcNow() < target && !simDone()) setTimeout(chunk, 0);
+      if (SR.M.ccd?.error) { simSeeking = false; ccdStatus(); return; }
+      if (tcNow() < target && !simDone()) setTimeout(chunk, 10);
       else { simSeeking = false; simTp = target; simPose(true); simUI(); if (then) then(); }
     };
     chunk();
@@ -552,10 +571,47 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   const fmtTick = (v) => Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + "k" : Math.abs(v) < 1e-9 ? "0" : (+v.toPrecision(3)).toString();
 
   // ---- the controls and measures
+  function ccdStatus() {
+    const el = $("sim-ccd"); if (!el || !SR) return;
+    const c = SR.M.ccd;
+    el.textContent = !c ? "Golf CCD disconnected — open the page through tools/serve_simulation.py to check actual plant motion." :
+      c.error ? `Golf CCD failed: ${c.error.message}. Motion is not checked beyond ${c.checkedUntil.toFixed(3)} s.` :
+      `Golf CCD checked through ${c.checkedUntil.toFixed(3)} s · ${c.contacts.length} contact pairs${c.pending ? " · checking" : ""}. ` +
+      (simTp - simTOff > c.checkedUntil + 1e-8 ? "Current preview is not yet collision-checked. " : "") +
+      "Contact observer; no collision forces.";
+    const list = $("sim-ccd-events");
+    if (!list || !c || list.dataset.count === String(c.contacts.length)) return;
+    list.dataset.count = String(c.contacts.length); list.replaceChildren();
+    if (c.contacts.length) {
+      const reset = document.createElement("button"); reset.type = "button";
+      reset.textContent = "Show whole machine";
+      reset.onclick = () => { clearContact(); simPose(true); P.viewer.camera.fit(); };
+      list.append(reset);
+    }
+    for (const event of c.contacts) {
+      const button = document.createElement("button"); button.type = "button";
+      button.textContent = `${event.parts.join(" / ")} at ${event.time_seconds.toFixed(3)} s`;
+      button.onclick = () => {
+        simRun = false; simTp = event.time_seconds + simTOff; simContactPose = event.pose; simPose(true);
+        // Keep original material colours; isolate the actual pair instead of
+        // outlining every triangle in an assembly with the accent colour.
+        contactIsolated = true;
+        const members = new Set(event.members.flat());
+        for (const name of Object.keys(P.items)) P.setItem(name, { visible: members.has(name), opacity: 1, hot: false });
+        const points = event.points_mm.map(p => P.toWorld(p, "fixed"));
+        const centre = points[0].map((v, k) => (v + points[1][k]) / 2);
+        P.overlay("plant-contact", [{ type: "point", position: centre, diameter: 14,
+          style: { color: "#d64545", depth: "front" } },
+          { type: "label", position: centre, text: event.parts.join(" / "), style: { color: "#d64545", depth: "front" } }]);
+        P.viewer.camera.fit({ bounds: () => ({ min: centre.map(v => v - 100), max: centre.map(v => v + 100) }) });
+      };
+      list.append(button);
+    }
+  }
   function simUI() {
     if (!SR) return;
     $("sim-play").textContent = simRun ? "Pause" : simDone() && simTp >= tEnd() - 1e-9 ? "Run again" : "Run";
-    simJogState();
+    simJogState(); ccdStatus();
     $("sim-note").textContent = simJog || (SR.job ? SR.job.note || "" : "");
     simMeasures();
   }
@@ -619,7 +675,7 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
         <div class="row2 jog"${J.axes.length ? "" : " hidden"}><span>jog</span>${J.axes.map(a => `<button type="button" data-jog="${a}-">${a}−</button><button type="button" data-jog="${a}+">${a}+</button>`).join("")}
           <select id="sim-jstep" aria-label="Jog step">${(J.steps || [1, 10, 100]).map(s => `<option value="${s}"${s === J.step ? " selected" : ""}>${s} ${J.unit || ""}</option>`).join("")}</select>
           <label class="vals"><input type="checkbox" id="sim-vals"${simShowVals ? " checked" : ""}> values on wires</label></div>
-        <div class="sim-note" id="sim-note"></div></div>
+        <div class="sim-note" id="sim-note"></div><div id="sim-ccd"></div><div id="sim-ccd-events"></div></div>
       <div class="scope-sel" id="scope-sel" hidden></div>
       <div class="scope-pick" id="scope-pick" aria-label="Scopes to show"></div>
       <div class="scopes" id="scopes" aria-label="Scopes"></div>
@@ -628,6 +684,7 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
     simTrust();
     $("sim-job").onchange = (e) => { simLoad(e.target.value); };
     $("sim-play").onclick = () => {
+      clearContact();
       if (!SR || simSeeking) return;
       if (simTp >= tEnd() - 1e-9 && simDone()) simLoad(simJob);
       simRun = !simRun; if (simRun) simBuffering = !simReady();
@@ -680,7 +737,7 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
   function exitSim() {
     if (!simOn) return;
     simOn = false; simRun = false; simSeeking = false; document.body.classList.remove("sim-mode");
-    traceShow(false);
+    traceShow(false); clearContact();
     setTimeout(P.resize, 0);
   }
   function simFrame(now) {
@@ -691,8 +748,8 @@ body.sim-mode .ctl, body.sim-mode .stats { display: none; }
       if (simRun && !simBuffering) simPose(false);
       const T = tEnd() - simTOff, tp = simTp - simTOff, ahead = simDone() ? "all computed" : `computed to ${(tcNow() - simTOff).toFixed(1)} s`;
       $("sim-t").textContent = simRun && simBuffering
-        ? `buffering… playback at ${simSpeed}× starts in about ${Math.ceil(simWait())} s (${ahead})`
-        : `t ${tp.toFixed(2)} of ${T.toFixed(1)} s · ${ahead}`;
+        ? `preparing motion… ${ahead}`
+        : `t ${tp.toFixed(2)} of ${T.toFixed(1)} s · ${ahead}${SR.M.ccd && tp > SR.M.ccd.checkedUntil + 1e-8 ? " · preview: CCD pending" : ""}`;
       $("sim-t").classList.toggle("buf", simRun && simBuffering);
     }
     scopeDraw(false); sdLive(false);

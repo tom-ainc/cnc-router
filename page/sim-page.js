@@ -11,7 +11,7 @@
     const RPM = 30 / Math.PI, T0 = P.axes.Y.cw.T0, f3 = (x) => (+x.toPrecision(3)).toString();
     return {
       // the line under each subsystem block in the top diagram
-      summary: { plan: "ref.feed", X: "X.x", Y: "Y.x", Z: "Z.x", struct: "st.dz", cutf: "cut.F", spindle: "sp.rpm", tip: "tip.contour", power: "pw.I_mains" },
+      summary: { ccd: "ccd.contacts", plan: "ref.feed", X: "X.x", Y: "Y.x", Z: "Z.x", struct: "st.dz", cutf: "cut.F", spindle: "sp.rpm", tip: "tip.contour", power: "pw.I_mains" },
       // the model's coordinates (m) to the page's axes (mm): what the program asks for, and where the tool went
       pose: { keys: ["x", "y", "tip"], ref: ["ref.x", "ref.y", "ref.z"], act: ["tip.x", "tip.y", "tip.z"], scale: 1000 },
       cutting: (M) => !!(M.planner.ref && M.planner.ref.cut),

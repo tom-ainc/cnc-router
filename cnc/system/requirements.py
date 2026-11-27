@@ -1,6 +1,6 @@
 """require and cannot_check, defaulting each requirement to the parts it is about; clear_travel."""
 from se import cannot_check, require
-from cnc.clearance import ANGLE_DEGREES, CHORD_MM, LAST, sweep
+from cnc.clearance import ANGLE_DEGREES, CHORD_MM, sweep
 
 # every travel check's simulation, for the page to play back with golf's viewer (cnc.outputs.page writes them)
 SWEEPS = []
@@ -41,7 +41,8 @@ def clear_travel(id, moving, fixed, displacement, tag, text, clearance=0.0):
     }
     if hit is not None:
         evidence["obstruction"] = {"part": hit.obstacle(), "path_fraction": hit.path_fraction()}
+    evidence["contacts"] = report.contacts
     require(id, text, int(hit is not None), "<=", 0, "", case=tag, evidence=evidence)
-    SWEEPS.append(dict(req=id, case=tag, text=text, sim=LAST[0], report=report, displacement=list(displacement),
+    SWEEPS.append(dict(req=id, case=tag, text=text, report=report, displacement=list(displacement),
                        obstacles=list(fixed), obstruction=evidence.get("obstruction")))
     return report
