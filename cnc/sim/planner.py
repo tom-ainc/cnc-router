@@ -204,6 +204,9 @@ def sample(pl, t, cur):
 OUTPUTS = {
     **{f"{c}{a}": u for a in "xyz" for c, u in (("p", "m"), ("v", "m/s"), ("a", "m/s²"), ("u", "1"))},
     "cut": "1", "plunge": "1", "rapid": "1", "speed": "m/s",
+    # the spindle speed the segment runs at, and the cut's depth and width (0 outside cuts and in
+    # plunges), for the material removal rate
+    "rpm": "rpm", "doc": "m", "woc": "m",
 }
 
 
@@ -223,8 +226,11 @@ def _phase(s, k, which):
 
 def _flags(s):
     cut = s.get("cut")
-    return {"cut": 1.0 if cut else 0.0, "plunge": 1.0 if cut and cut.get("plunge") else 0.0,
-            "rapid": 1.0 if s["kind"] == "rapid" else 0.0}
+    plunge = bool(cut and cut.get("plunge"))
+    side = cut if cut and not plunge else {}
+    return {"cut": 1.0 if cut else 0.0, "plunge": 1.0 if plunge else 0.0,
+            "rapid": 1.0 if s["kind"] == "rapid" else 0.0, "rpm": float(s.get("rpm") or 0),
+            "doc": float(side.get("doc", 0)) / 1000, "woc": float(side.get("woc", 0)) / 1000}
 
 
 def pieces(pl, outputs):
@@ -256,7 +262,8 @@ def pieces(pl, outputs):
                 values[f"v{a}"] = [0.0]
                 values[f"a{a}"] = [0.0]
                 values[f"u{a}"] = [0.0]
-            values.update({"speed": [0.0], "cut": [0.0], "plunge": [0.0], "rapid": [0.0]})
+            values.update({"speed": [0.0], "cut": [0.0], "plunge": [0.0], "rapid": [0.0], "doc": [0.0], "woc": [0.0],
+                           "rpm": [float(s.get("rpm") or 0)]})
         return values
 
     segs = pl["segs"]

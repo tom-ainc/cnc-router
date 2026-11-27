@@ -40,6 +40,7 @@ UNITS = {
     "motor.e_trip": "rad",
     "motor.T_det": "N·m",                # detent torque of one motor
     "fail.brake_delay": "s",
+    "axes.*.brake_F": "N",               # Y brake's holding force at the nut
     "servo.f_bw": "Hz",
     "servo.zeta": "1",
     "servo.ki": "1",
@@ -81,6 +82,7 @@ JS_CONSTANTS = {
     "presliding_zeta": (0.3, "1"),       # sim.js stick(): c = 2·0.3·sqrt(k·m)
     "integral_limit": (0.5, "rad·s"),    # sim.js ie block: lo -0.5, hi 0.5
     "bus_floor": (5.0, "V"),             # sim.js dv block: P / (C·max(V, 5))
+    "brake_z_max": (2e-5, "m"),          # sim.js brk block: stick(..., 2e-5, m_Y)
 }
 
 

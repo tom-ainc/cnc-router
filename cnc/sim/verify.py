@@ -39,6 +39,9 @@ def pieces_vs_sample(pl, step=1e-3):
         want["cut"] = 1.0 if r["cut"] else 0.0
         want["plunge"] = 1.0 if r["cut"] and r["cut"].get("plunge") else 0.0
         want["rapid"] = 1.0 if r["kind"] == "rapid" else 0.0
+        want["rpm"] = r["rpm"]
+        side = r["cut"] if r["cut"] and not r["cut"].get("plunge") else {}
+        want["doc"], want["woc"] = side.get("doc", 0) / 1000, side.get("woc", 0) / 1000
         worst = max(worst, max(abs(g - want[o]) for g, o in zip(got, outs)))
     return worst
 

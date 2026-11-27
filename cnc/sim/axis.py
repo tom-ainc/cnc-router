@@ -9,6 +9,12 @@ States and their one owner each:
 - the output stage trip: a mode (Latch) with a reason code and time.
 
 SI inside. The reference position and speed come in as expressions in m and m/s.
+
+An axis whose motor and drive ride on a moving body (Z on the head, which the column lets move in
+z) takes that body's node as `base`: the drive spring's stretch is then θ/G + p_base − p_carriage,
+one element over three nodes, so the head carries the drive's reaction and no inertial force has
+to be read back (page/sim.js's st.Fz = m_Z·a_head). The carriage node is absolute; `x` and `v` are
+relative to the base, as the JS names them.
 """
 import golf_py.system as gs
 from golf_py.system import (
@@ -41,10 +47,14 @@ class Axis(Component):
     pull-out torque by min(1, V/V_set) of `trip_bus` (0 is the JS behaviour, which has no such
     term). `position` is the start position (m) of the rotor (as G·position) and
     the carriage; `carriage_offset` (m) moves the carriage alone, loading the drive spring
-    (page/sim.js's Fd0_test)."""
+    (page/sim.js's Fd0_test). `base` is the translational node the motor and the drive's fixed
+    end ride on (None: the frame); `base_position` its start position. `friction_on_base` puts
+    the carriage friction between the carriage and the base (its reaction on the base); False
+    keeps it against the frame, as page/sim.js, whose head equation has no friction reaction."""
 
     def __init__(self, parent, name, P, key, ref_position, ref_velocity, trip_bus, position,
-                 mains_ok=None, drop=False, bus_derate=0.0, carriage_offset=0.0, label=None):
+                 mains_ok=None, drop=False, bus_derate=0.0, carriage_offset=0.0, label=None,
+                 base=None, base_position=0.0, friction_on_base=False):
         super().__init__(parent, name, label or f"{key} axis")
         a, M = P["axes"][key], P["motor"]
         self.key = key
@@ -64,11 +74,14 @@ class Axis(Component):
                                damping=presliding_damping(detent, dz, J, zeta))
 
         # ---- carriage, its friction, gravity and external forces
-        self.carriage = Mass(self, "carriage", quantity(f"axes.{key}.m"), position=q(position + carriage_offset, "m"))
+        self.base = base
+        self.carriage = Mass(self, "carriage", quantity(f"axes.{key}.m"),
+                             position=q(position + carriage_offset + (base_position if base is not None else 0.0), "m"))
         m = self.carriage.mass
         Fc = self.parameter("Fc", *quantity(f"axes.{key}.Fc"))
         cz = self.parameter("carriage_z_max", *sp.JS_CONSTANTS["carriage_z_max"])
-        self.friction = Friction(self, "friction", self.carriage.node, limit=Fc, z_max=cz,
+        self.friction = Friction(self, "friction", self.carriage.node, base if friction_on_base else None,
+                                 limit=Fc, z_max=cz,
                                  damping=presliding_damping(Fc, cz, m, zeta), viscous=quantity(f"axes.{key}.bv"))
         self.gravity = CurrentSource(self, "gravity", self.carriage.node, quantity(f"axes.{key}.grav"))
         self.cut_force = self.input("cut_force", 0.0, "N")             # the cut's force against the motion
@@ -82,10 +95,15 @@ class Axis(Component):
         # the drive force before the Transmission declares it (checked below).
         F_d = gs.Var(f"{self.id('drive')}.compliance.through", "N", "network")
         loss_limit = abs(F_d) * ratio * (1 / eta - 1)
-        self.drive = Transmission(self, "drive", self.rotor.node, self.carriage.node, ratio,
-                                  stiffness=quantity(f"axes.{key}.k"), damping=quantity(f"axes.{key}.c"),
-                                  efficiency=eta, z_max=lz,
-                                  loss_damping=presliding_damping(loss_limit, lz, J, zeta))
+        if base is None:
+            self.drive = Transmission(self, "drive", self.rotor.node, self.carriage.node, ratio,
+                                      stiffness=quantity(f"axes.{key}.k"), damping=quantity(f"axes.{key}.c"),
+                                      efficiency=eta, z_max=lz,
+                                      loss_damping=presliding_damping(loss_limit, lz, J, zeta))
+        else:
+            self.drive = BaseDrive(self, "drive", self.rotor.node, base, self.carriage.node, ratio,
+                                   quantity(f"axes.{key}.k"), quantity(f"axes.{key}.c"), eta, lz,
+                                   presliding_damping(loss_limit, lz, J, zeta))
         if self.drive.force != F_d:
             raise RuntimeError(f"{self.path}: the drive force is {self.drive.force.id}, not {F_d.id}")
         self.F_d = self.drive.force
@@ -127,5 +145,38 @@ class Axis(Component):
         self.T_m = self.motor.torque
         self.P_shaft = self.motor.shaft_power
         self.util = self.signal("util", abs(self.T_cmd) / self.T_max, "%")      # read back in %
-        self.x = self.carriage.node.position
-        self.v = self.carriage.node.across
+        if base is None:
+            self.x = self.carriage.node.position
+            self.v = self.carriage.node.across
+        else:                     # on the base, as page/sim.js's Z.x and Z.v
+            self.x = self.signal("x", self.carriage.node.position - base.position, "m")
+            self.v = self.signal("v", self.carriage.node.across - base.across, "m/s")
+        self.a = self.carriage.node.accel
+
+
+class BaseDrive(Component):
+    """The drive of an axis whose motor rides on `base`: a spring and damper on
+    d = ratio·θ + p_base − p_carriage, F = k·d + c·ḋ, as one element over the three nodes (force
+    −ratio·F on the rotor, −F on the base, +F on the carriage), and the drive loss as friction on
+    the rotor with limit |F|·ratio·(1/η − 1) (Transmission's efficiency friction)."""
+
+    def __init__(self, parent, name, rotor, base, carriage, ratio, stiffness, damping, efficiency, z_max, loss_damping):
+        """`ratio`, `efficiency`, `z_max` and `loss_damping` are Golf variables or expressions;
+        `stiffness` and `damping` (value, unit) pairs."""
+        super().__init__(parent, name)
+        self.port("input", "physical", node=rotor)
+        self.port("base", "physical", node=base)
+        self.port("output", "physical", node=carriage)
+        self.ratio = ratio
+        self.elem = self.element(
+            "compliance", "spring_damper",
+            terms=[(rotor, ratio), (base, q(1, "1")), (carriage, q(-1, "1"))],
+            stiffness=self.parameter("stiffness", *stiffness),
+            damping=self.parameter("damping", *damping),
+            through_unit="N",
+        )
+        self.force = self.elem.through
+        self.efficiency = efficiency
+        self.loss = Friction(self, "loss", rotor, None,
+                             limit=abs(self.force) * abs(ratio) * (1 / efficiency - 1),
+                             z_max=z_max, damping=loss_damping)

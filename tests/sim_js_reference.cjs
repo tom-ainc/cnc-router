@@ -51,7 +51,8 @@ if (mode === "plan") {
   const trips = {};
   for (const b of M.blocks) if (b.id === "en" && !b.on) trips[b.sys] = { t: b.t, why: b.why };
   out.trips = trips;
-  if (me) out.meter = { util: me.r.util, psu: me.r.psu, vbus: me.r.vbus, steady: me.r.steady };
+  if (me) out.meter = { util: me.r.util, psu: me.r.psu, vbus: me.r.vbus, vbus_min: me.r.vbus_min, steady: me.r.steady,
+                        rope_min: me.r.rope_min, rope_max: me.r.rope_max, fail: me.r.fail };
   process.stdout.write(JSON.stringify(out));
 } else {
   throw new Error("mode is plan or run");

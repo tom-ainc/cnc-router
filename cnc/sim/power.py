@@ -33,9 +33,11 @@ class Mains(Component):
 class Supply(Component):
     """A 60 V supply that cannot sink current, its bus capacitor, and one driver's share of an
     axis's load on that bus. `torque` (N·m) and `shaft_power` (W) are the axis motor's;
-    `driver_on` is the axis driver's 0/1 state; `share` the part of the axis this bus feeds."""
+    `driver_on` is the axis driver's 0/1 state; `share` the part of the axis this bus feeds.
+    `input_power` False leaves out P_in (PW-5): the machine's mains.MainsMeter computes it."""
 
-    def __init__(self, parent, name, P, torque, shaft_power, driver_on, share, mains_ok, capacitance=None, label=None):
+    def __init__(self, parent, name, P, torque, shaft_power, driver_on, share, mains_ok, capacitance=None, label=None,
+                 input_power=True):
         super().__init__(parent, name, label or f"Supply {name}")
         quantity = lambda path: sp.quantity(P, path)   # noqa: E731
         C = capacitance if capacitance is not None else quantity("power.C")
@@ -69,6 +71,9 @@ class Supply(Component):
         CurrentSource(self, "draw", self.system.ground("electrical"), self.P_drv / maximum(V, floor), a=self.bus.node)
 
         # mains side: the supply's input power
+        self.P_in = None
+        if not input_power:
+            return
         eta_psu = self.parameter("eta_psu", *quantity("power.eta_psu"))
         psu_idle = self.parameter("psu_idle", *quantity("power.psu_idle"))
         self.P_in = self.signal("P_in", self.P_psu / eta_psu + psu_idle, "W")
