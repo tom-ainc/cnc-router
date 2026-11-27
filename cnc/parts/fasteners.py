@@ -125,7 +125,7 @@ def seat(p, d, f):
         D = 2.0 * f["d"]
     if f["type"] == "SET" or D <= f["d"] + 1.6:
         return None
-    return _along(p, d, D / 2 - 0.3, 0.05, 0.4) - _along(p, d, f["d"] / 2 + 0.5, -1, 1)
+    return Part.difference(_along(p, d, D / 2 - 0.3, 0.05, 0.4), [_along(p, d, f["d"] / 2 + 0.5, -1, 1)])
 
 
 def nut(p, d, f, grip):

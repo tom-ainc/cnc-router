@@ -229,8 +229,8 @@ def c_chain_loop(run_len_a, run_len_b, R, h, w):
     (to the chain's centre line) at x = run_len_a, run B back along -x at z 2R..2R+h for run_len_b. Width w along y."""
     a = box(0, run_len_a, 0, w, 0, h)
     b = box(run_len_a - run_len_b, run_len_a, 0, w, 2 * R, 2 * R + h)
-    ring = cyl("y", (run_len_a, 0, R + h / 2), R + h / 2, 0, w) - cyl("y", (run_len_a, 0, R + h / 2), R - h / 2, -1, w + 1)
-    ring = ring - box(run_len_a - R - h - 1, run_len_a, -1, w + 1, -1, 2 * R + h + 1)
+    ring = Part.difference(cyl("y", (run_len_a, 0, R + h / 2), R + h / 2, 0, w), [cyl("y", (run_len_a, 0, R + h / 2), R - h / 2, -1, w + 1)])
+    ring = Part.difference(ring, [box(run_len_a - R - h - 1, run_len_a, -1, w + 1, -1, 2 * R + h + 1)])
     return fuse([a, b, ring])
 
 

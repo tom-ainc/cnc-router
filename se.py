@@ -381,7 +381,12 @@ class PageView(dict):
             share = todo.pop(0)
             g = Group("page")
             for name, part, colour, group in share:
-                g = g.with_part(part.fork().with_name(name).with_colour(tuple(colour)))
+                p = part.fork()
+                if hasattr(p, "set_name"):                     # golf nightly: edits change their receiver
+                    p.set_name(name); p.set_colour(tuple(colour))
+                else:
+                    p = p.with_name(name).with_colour(tuple(colour))
+                g = g.with_part(p)
             data = export_transfer(g)
             if len(data) > cap and len(share) > 1:             # too big for one model: split it by faces and try again
                 n = max(2, -(-int(len(data) * 1.2) // int(cap)))
@@ -403,6 +408,68 @@ class PageView(dict):
             json.dump(bundle, f, indent=1)
         self["golf"] = folder[len("page/"):] if folder.startswith("page/") else folder
         return len(models)
+
+    def recordings(self, sweeps, folder="page/sims", max_mb=40.0):
+        """Write golf Simulation recordings for the page to play with golf's viewer (golf nightly or later):
+        sweeps is [{req, case, recording (the JSON text sim.assembly_recording or sim.motion_recording gives), title,
+        moving: name for the moving part, obstruction: {part, path_fraction} or None}]. A recording carries every
+        part's geometry; parts shared between recordings are written once, to <folder>/parts/<hash>.txt, and each
+        recording to <folder>/<n>.json with "transfer_file" in place of the geometry. Obstructed sweeps go first, then
+        each requirement's first case, then the rest; when the files would pass max_mb only clear ones are left out
+        (V["sims_left_out"] counts them; the artifact holds 64 MiB in all, so give what the golf models leave). Sets
+        V["sims"] = [{req, case, title, file, obstruction, moving, frames, seconds}]. Returns the MB written."""
+        import hashlib
+        import json
+        import os
+        os.makedirs(os.path.join(folder, "parts"), exist_ok=True)
+        for sub in ("", "parts"):
+            for f in os.listdir(os.path.join(folder, sub)):
+                if f.endswith((".json", ".txt")):
+                    os.remove(os.path.join(folder, sub, f))
+        rel = folder[len("page/"):] if folder.startswith("page/") else folder
+        written, total, index, left = set(), 0, [], 0
+        firsts = {}
+        for i, sw in enumerate(sweeps):
+            firsts.setdefault(sw["req"], i)
+        order = sorted(range(len(sweeps)), key=lambda i: (sweeps[i].get("obstruction") is None, firsts[sweeps[i]["req"]] != i, i))
+        for n, sw in enumerate(sweeps[i] for i in order):
+            rec = json.loads(sw["recording"])
+            if sw.get("moving"):                        # a readable name for the moving part, in parts, frames and events
+                old = [p["name"] for p in rec["parts"] if p["name"].startswith("__")]
+                for o in old:
+                    for p in rec["parts"] + [q for f in rec["frames"] for q in f["parts"]]:
+                        if p["name"] == o:
+                            p["name"] = sw["moving"]
+                    for e in rec["events"]:
+                        e["parts"] = [sw["moving"] if q == o else q for q in e["parts"]]
+                        e["message"] = e["message"].replace(o, sw["moving"])
+            new = 0
+            for p in rec["parts"]:
+                h = hashlib.sha256(p["transfer"].encode()).hexdigest()[:16]
+                if h not in written:
+                    new += len(p["transfer"])
+                p["_h"], p["_t"] = h, p.pop("transfer")
+            body = json.dumps(rec, separators=(",", ":"))
+            if total + new + len(body) > max_mb * 1e6 and sw.get("obstruction") is None:
+                left += 1
+                continue
+            for p in rec["parts"]:
+                h, t = p.pop("_h"), p.pop("_t")
+                if h not in written:
+                    with open(os.path.join(folder, "parts", h + ".txt"), "w") as f:
+                        f.write(t)
+                    written.add(h)
+                p["transfer_file"] = f"parts/{h}.txt"
+            body = json.dumps(rec, separators=(",", ":"))
+            with open(os.path.join(folder, f"{n}.json"), "w") as f:
+                f.write(body)
+            total += new + len(body)
+            index.append(dict(req=sw["req"], case=sw.get("case", ""), title=sw.get("title", ""), file=f"{rel}/{n}.json",
+                              obstruction=sw.get("obstruction"), moving=sw.get("moving"), kind=rec["kind"],
+                              frames=len(rec["frames"]), seconds=rec["frames"][-1]["time_seconds"]))
+        self["sims"] = index
+        self["sims_left_out"] = left
+        return total / 1e6
 
     def frame(self, translate=(0, 0, 0), rotate=(0, 0, 0)):
         """Where the model's own frame sits in the world (z up, mm): a move, then rotations about x, y, z in degrees."""

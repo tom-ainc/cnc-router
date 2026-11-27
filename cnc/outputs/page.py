@@ -45,7 +45,7 @@ def mesh_of(p, chord=0.05, angle=10.0):
 _c1 = REF[0] - SP_OFF
 V = PageView("Tilted-bed CNC router · 2400 × 1200",
              "Concept design, bed 10° from vertical, salvaged 9 kW ISO30 spindle on a 240 V 15 A circuit",
-             components=["sim.js", "sim-page.js", "sim-ui.js", "build.js", "flex.js", "confirm.js"], whole="whole machine", bought_word="salvaged")
+             components=["sim.js", "sim-page.js", "sim-ui.js", "build.js", "sweeps.js", "flex.js", "confirm.js"], whole="whole machine", bought_word="salvaged")
 V.update({"tilt": TILT, "h0": H0, "parts": {}, "ranges": {
         "x": [X_TRAVEL[0], X_TRAVEL[1]], "x_work": list(X_WORK), "y": list(Y_WORK), "tip": [TIP_MIN, ZN_MAX - TIP_TO_NOSE]},
      "reeve": REEVE, "cw_ref": REF[1], "pose": list(POSE), "park": [X_TRAVEL[0], Y_WORK[0], ZN_MAX - TIP_TO_NOSE], "viz": {}})
@@ -243,4 +243,12 @@ V.diagram({"ZA": (290, 14), "SP": (470, 14), "YC": (290, 90), "ELEC": (104, 112)
 for _z in viz.values():                                     # centres of gravity: head low and head high
     if _z.pop("cg", None):
         _z["marks"] = [[cgs[0], "CG, head low"], [cgs[1], "CG, head high"]]
+# the travel checks' golf Simulation recordings, played back by page/sweeps.js with golf's viewer
+from cnc.system.requirements import SWEEPS
+_MOVING = {"R11": "gantry and head", "R12": "gantry and head", "R13": "head", "R37": "counterweight",
+           "R39": "Z axis and spindle", "R52": "head", "R54": "held tool"}
+_t_rec = _time.time()
+_mb = V.recordings([dict(req=s["req"], case=s["case"], title=s["text"], moving=_MOVING.get(s["req"], "moving"),
+                         obstruction=s["obstruction"], recording=s["sim"].assembly_recording(s["report"], 3.0)) for s in SWEEPS], max_mb=11)
+print(f"sweep recordings: {len(V['sims'])} of {len(SWEEPS)}, {_mb:.1f} MB in {_time.time() - _t_rec:.0f} s")
 V.write()                                                   # page/viewer_data.json; report() adds page/data.js

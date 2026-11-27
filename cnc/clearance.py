@@ -27,4 +27,9 @@ def sweep(moving, fixed, displacement, clearance=0.0):
     sim.add_part(MOVING, moving, SimulationBody.fixed())
     for name, part in fixed.items():
         sim.add_part(name, part, SimulationBody.fixed())
-    return sim.check_assembly([SimulationInsertion(MOVING, displacement, clearance)])
+    report = sim.check_assembly([SimulationInsertion(MOVING, displacement, clearance)])
+    LAST[:] = [sim, report]
+    return report
+
+
+LAST = []          # the last sweep's simulation and report, for its recording (cnc.system.requirements.clear_travel)
