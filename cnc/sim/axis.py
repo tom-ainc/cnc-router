@@ -55,11 +55,13 @@ class Axis(Component):
     carriage friction (FRICTION_PLACES): "frame" against the frame; "base" between the carriage
     and the base, its reaction on the base; "base_no_reaction" at the carriage's velocity
     relative to the base with no reaction on the base, as page/sim.js, whose head equation has no
-    friction reaction (the work of the missing reaction is booked as external work)."""
+    friction reaction (the work of the missing reaction is booked as external work). `loop` False
+    turns the position loop off (Kp = Ki = Kd = 0, so T_cmd = 0 and the motor gives no torque): the
+    free-vibration checks use it where page/sim.js sets f_bw = 1e-9."""
 
     def __init__(self, parent, name, P, key, ref_position, ref_velocity, trip_bus, position,
                  mains_ok=None, drop=False, bus_derate=0.0, carriage_offset=0.0, label=None,
-                 base=None, base_position=0.0, friction="frame"):
+                 base=None, base_position=0.0, friction="frame", loop=True):
         super().__init__(parent, name, label or f"{key} axis")
         a, M = P["axes"][key], P["motor"]
         self.key = key
@@ -116,6 +118,8 @@ class Axis(Component):
 
         # ---- driver: position loop, pull-out limit, output stage
         gains = sp.servo_gains(P, key)
+        if not loop:
+            gains = {k: (0.0, unit) for k, (_v, unit) in gains.items()}
         self.th_ref = self.signal("th_ref", G * ref_position, "rad")
         self.w_ref = self.signal("w_ref", G * ref_velocity, "rad/s")
         self.e = self.signal("e", self.th_ref - self.rotor.node.position, "rad")

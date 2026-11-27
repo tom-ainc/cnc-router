@@ -86,11 +86,20 @@ class Machine:
     freezes the command there (PL-18, FA-1: improved); "js" acts at the first step time at or
     after t_f and freezes the command at the previous step's reference, as page/sim.js (for
     diagnosing parity only). `spindle` False leaves out the spindle, the cut and the mains
-    meter (and the measures that read them)."""
+    meter (and the measures that read them).
+
+    Options for the verification runs (verify_machine.py; default = the full plant):
+    `structure` False removes the column (ST-9, done cleanly, D-17): no head nodes, X's tip is
+    the X carriage, the Z drive and friction act against the frame and Z's tip is the Z carriage.
+    `counterweight` False removes the counterweight and its rope (page/sim.js's free drive sets
+    the rope's k, T0 and c to 0 and lets the block fall on its own). `loop` False turns every
+    axis's position loop off (Axis `loop`). `carriage_offsets` ({axis: m}) moves those carriages
+    from their rotors at the start, loading the drive springs (page/sim.js's Fd0_test)."""
 
     def __init__(self, P, plan, start_mm, fail=None, timestep=None, method="semi_implicit_euler",
                  freeze_on_fail=True, z_friction="head_no_reaction", capacitance=None, fail_timing="exact",
-                 spindle=True, name="router"):
+                 spindle=True, structure=True, counterweight=True, loop=True, carriage_offsets=None,
+                 name="router"):
         self.P, self.plan = P, plan
         start = [v / 1000 for v in start_mm]                    # mm -> m at the boundary
         self.fail_time = self.t_f = None if fail is None else planner.fail_time(plan)
@@ -111,21 +120,27 @@ class Machine:
 
         bus = {A: gs.Var(f"pw.{BUS[A]}.bus.node.across", "V") for A in AXES}   # declared by the supplies
 
+        offsets = carriage_offsets or {}
+
         def axis(A, i, **kw):
             a = A.lower()
             return Axis(s, A, P, A, self.ref[f"p{a}"], self.ref[f"v{a}"], bus[A], start[i], mains_ok=ok,
-                        drop=drop, label=LABELS[A], **kw)
+                        drop=drop, label=LABELS[A], loop=loop, carriage_offset=offsets.get(A, 0.0), **kw)
 
         X = axis("X", 0)
         Y = axis("Y", 1)
-        self.st = Structure(s, "st", P, X.carriage.node, Y.x, start[0])
         if z_friction not in Z_FRICTION:
             raise ValueError(f"z_friction {z_friction!r} is not one of {', '.join(Z_FRICTION)}")
-        Z = axis("Z", 2, base=self.st.head_z.node, friction=Z_FRICTION[z_friction])
+        if structure:
+            self.st = Structure(s, "st", P, X.carriage.node, Y.x, start[0])
+            Z = axis("Z", 2, base=self.st.head_z.node, friction=Z_FRICTION[z_friction])
+        else:
+            self.st = None
+            Z = axis("Z", 2)
         self.axes = {"X": X, "Y": Y, "Z": Z}
         self.carriages = {A: ax.carriage.node for A, ax in self.axes.items()}
 
-        self.cw = Counterweight(s, "cw", P, Y.carriage.node, start[1])
+        self.cw = Counterweight(s, "cw", P, Y.carriage.node, start[1]) if counterweight else None
         self.brake = CarriageBrake(s, "Y_brake", P, Y.carriage.node, Y.carriage.mass, ~ok)
 
         pw = s.subsystem("pw", "Power")
@@ -149,14 +164,16 @@ class Machine:
                                     self.spindle.P_in, ok)
 
         st = self.st
-        self.tip = Tip(s, "tip", (st.head_x.node.position, Y.x, Z.carriage.node.position),
-                       (st.head_x.node.across, Y.v, Z.carriage.node.across),
-                       (st.head_x.node.accel, Y.a, Z.carriage.node.accel), self.ref)
+        head_x = X.carriage.node if st is None else st.head_x.node
+        self.tip = Tip(s, "tip", (head_x.position, Y.x, Z.carriage.node.position),
+                       (head_x.across, Y.v, Z.carriage.node.across),
+                       (head_x.accel, Y.a, Z.carriage.node.accel), self.ref)
 
         on_fail = self.reference.freeze_actions(back) if freeze_on_fail else []
         if self.fail_time is not None:
             self.fail = FailureMeasures(s, "fail", self.fail_time, {A: self.axes[A].x for A in AXES},
-                                        {A: self.axes[A].v for A in AXES}, self.tip.z, self.cw.T,
+                                        {A: self.axes[A].v for A in AXES}, self.tip.z,
+                                        self.cw.T if self.cw is not None else gs.q(0, "N"),
                                         [sup.V for sup in self.supplies.values()])
             on_fail += self.fail.capture_actions()
         else:
@@ -173,10 +190,13 @@ class Machine:
                                f"{A}.T_max": ax.T_max, f"{A}.util": ax.util, f"{A}.F_d": ax.F_d,
                                f"{A}.w_m": ax.rotor.node.across, f"{A}.th_m": ax.rotor.node.position,
                                f"{A}.ie": ax.pid.integral, f"{A}.P_shaft": ax.P_shaft, f"{A}.ok": ax.ok})
+        if self.cw is not None:
+            self.names.update({"cw.T": self.cw.T, "cw.u": self.cw.u, "cw.v": self.cw.v})
+        if st is not None:
+            self.names.update({"st.dx": st.dx, "st.vx": st.vx, "st.dz": st.dz, "st.vz": st.vz, "st.kx": st.kx,
+                               "st.kz": st.kz, "st.Fx": st.Fx, "st.Fzs": st.Fzs})
         self.names.update({
-            "cw.T": self.cw.T, "cw.u": self.cw.u, "cw.v": self.cw.v, "Y.F_brk": self.brake.force,
-            "st.dx": st.dx, "st.vx": st.vx, "st.dz": st.dz, "st.vz": st.vz, "st.kx": st.kx, "st.kz": st.kz,
-            "st.Fx": st.Fx, "st.Fzs": st.Fzs,
+            "Y.F_brk": self.brake.force,
             "tip.x": self.tip.x, "tip.y": self.tip.y, "tip.z": self.tip.z,
             "tip.ex": self.tip.ex, "tip.ey": self.tip.ey, "tip.ez": self.tip.ez, "tip.contour": self.tip.contour,
             "pw.ok": ok, "pw.brake": self.brake.engaged,
@@ -218,7 +238,9 @@ class Machine:
         for ax in self.axes.values():
             free += [ax.pid.integral, ax.rotor.node.position, ax.carriage.node.position]
             balance += [ax.pid.integral, ax.rotor.node.across, ax.carriage.node.across]
-        for node in (self.st.head_x.node, self.st.head_z.node, self.cw.block.node):
+        nodes = [] if self.st is None else [self.st.head_x.node, self.st.head_z.node]
+        nodes += [] if self.cw is None else [self.cw.block.node]
+        for node in nodes:
             free.append(node.position)
             balance.append(node.across)
         return free, balance

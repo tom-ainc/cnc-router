@@ -92,8 +92,9 @@ class Measures(Component):
         V = [m.supplies[k].V for k in SUPPLY_KEYS]
         self.monitor("vbus", "max", gs.maximum(*V), unit="V")
         self.monitor("vbus_min", "min", gs.minimum(*V), unit="V")
-        self.monitor("rope_min", "min", m.cw.T, unit="N")
-        self.monitor("rope_max", "max", m.cw.T, unit="N")
+        if m.cw is not None:
+            self.monitor("rope_min", "min", m.cw.T, unit="N")
+            self.monitor("rope_max", "max", m.cw.T, unit="N")
         if m.meter is not None:
             I = m.meter.I_mains
             self.monitor("mains_1s", "window_mean_max", I, window=1.0, unit="A")

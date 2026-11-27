@@ -14,7 +14,8 @@
     measures.py  page/sim.js's run measures (ME-1..ME-18) as monitors, and the job result
     run.py       run_job(P, key) and run_all(P): the jobs, in page/sim.js's result shape
     checks.py    R69-R79 from the results (page/sim.js checks())
-    verify_machine.py  evidence for machine.py (tests/test_sim_machine.py)
+    verify_machine.py  evidence for machine.py (tests/test_sim_machine.py) and verify(P), page/sim.js's
+                 verify() on Golf: `_verify` for R80-R84 (tests/test_sim_verify.py)
 
 page/sim.js stays the model the page and the checks use until the port is complete; this package
 is checked against it in tests/test_sim_x_axis.py. golf_py must be a build with golf_py.system.

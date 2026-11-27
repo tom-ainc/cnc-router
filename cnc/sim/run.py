@@ -17,10 +17,11 @@ from . import machine, planner
 from . import params as sp
 
 
-def run_job(P, key, custom=None, **options):
+def run_job(P, key, custom=None, parameters=None, **options):
     """One job (`key` of planner.jobs(P), or `custom` = {"prog": [...]} with key None) through the
-    Golf machine. `options` go to machine.Machine (fail_timing, method, timestep,
-    z_friction, capacitance, freeze_on_fail, spindle)."""
+    Golf machine. `parameters` ({Golf parameter id: value}) are set on the fresh run before the
+    operating point is solved (live changes; sensitivity.py). `options` go to machine.Machine
+    (fail_timing, method, timestep, z_friction, capacitance, freeze_on_fail, spindle)."""
     t0 = time.perf_counter()
     if custom is not None:
         m = machine.custom_model(P, custom["prog"], start=custom.get("start"), **options)
@@ -30,6 +31,7 @@ def run_job(P, key, custom=None, **options):
     model = m.compile()
     t2 = time.perf_counter()
     run = model.run()
+    changes = {k: run.set_parameter(k, v) for k, v in (parameters or {}).items()}
     point = m.rest(run)
     t3 = time.perf_counter()
     n = math.ceil(m.T / m.dt - 1e-9)
@@ -54,8 +56,10 @@ def run_job(P, key, custom=None, **options):
         "model": {"signals": len(spec["signals"]), "states": len(spec["states"]),
                   "nodes": len(spec["network"]["nodes"]), "elements": len(spec["network"]["elements"]),
                   "monitors": len(spec["monitors"])},
-        "model_digest": model.model_digest, "parameter_digest": model.parameter_digest,
+        "model_digest": model.model_digest, "parameter_digest": run.parameter_digest,
     }
+    if parameters:
+        r["golf"]["parameters_set"] = {k: {"value": v, "change": changes[k]} for k, v in parameters.items()}
     return r
 
 

@@ -8,6 +8,12 @@ it. For each item it gives the place that item takes in the Golf system model
 The numbers the port is compared with are in `tests/fixtures/js_baseline.json`, written by
 `tools/capture_js_baseline.py` (section [Baseline](#baseline)).
 
+Port status (2026-11-28): every block of `page/sim.js` is ported to `cnc/sim/` (see
+`docs/simulation-machine.md`), including `verify()` (VE-1..VE-6). The Status column below still
+gives the decision for each item (preserve, improve, defect); where the port differs from what the
+table first proposed, the row says what was built. The design gaps G-1..G-9 are all resolved
+([Design gaps](#design-gaps)). `page/sim.js` stays the reference and the model the page uses.
+
 ## How to read the tables
 
 | Column | Meaning |
@@ -143,7 +149,7 @@ Verification: drive frequency error 0.04 % (X 153.7, Y 158.4, Z 163.2 Hz), energ
 | CW-4 | Parameters: `k = ROPE_EA/ROPE_L` (454.5 N/mm), `c = 2·0.03·sqrt(4k·m)/4`, `T0 = m·g·cos(tilt)/2` (660.8 N), `m` = `M_CW` 136.8 kg | N/m, N·s/m, N | parameter | `parameter` | `cnc/simulation.py` | A (rope mode 18.3 Hz) | preserve |
 | CW-5 | `Run()` sets `cw.T = T0` in the signal vector after reset | N | - | not needed (the rope force is computed from states) | - | - | drop: has no effect |
 | CW-6 | `brk`: `Y.F_brk = stick(Y.v, pw.brake ? brake_F : 0, 2e-5 m, m_Y)`, `brake_F = BRAKE_T·2π/lead·0.9` (1131 N at the nut) | N | network element | `friction` on the Y carriage with `limit = select(mode Y.brake, brake_F, 0)` | Brake | P, U (holding, slip), T | questionable: the brake holds the screw, but the model puts it on the carriage, outside the drive spring (D-10); presliding stiffness 56.5 N/µm is larger than the drive's 21.2 N/µm |
-| CW-7 | Brake engages at `t_f + brake_delay` (0.05 s) | s | mode | `timed_event` (`t_f + delay`) setting `Y.brake` | faults.py | P | preserve; general delayed actions need G-6 |
+| CW-7 | Brake engages at `t_f + brake_delay` (0.05 s) | s | mode | Golf `Brake` commanded by "mains off", engaging after its live parameter `Y_brake.delay` (a delayed action, logged as `Y_brake.apply.engage`, scheduled by `Y_brake.apply`) | faults.py `CarriageBrake` | P, T (`test_brake_delay_is_live`) | ported: the delay is read when the command rises, so it is a live parameter (sensitivity variation 8 needs no rebuild); G-6 resolved |
 
 ## Spindle and VFD
 
@@ -178,9 +184,9 @@ Verification: drive frequency error 0.04 % (X 153.7, Y 158.4, Z 163.2 Hz), energ
 | ST-4 | `ax`, `vx`, `dx`: `d(st.vx)/dt = −Fx/mx − X.a` (relative coordinate, base excitation from the X carriage); `st.Fx` acts on the X carriage | m, m/s | network node | head x node (absolute) joined to the X carriage by ST-3; no base-excitation term | structure.py | P (tip results), A (modes) | improve: absolute coordinates give the same equations without reading `X.a` (an acceleration) into the plant |
 | ST-5 | `fz`: `st.Fzs = kz·dz + 2ζ·sqrt(kz·mz)·vz` | N | network element | `spring_damper` with expression `k`, `c` | structure.py | P, E | GAP G-2 |
 | ST-6 | `az`, `vz`, `dz`: `d(st.vz)/dt = (−Fzs − Z.F_d)/mz` (head on the column, loaded by the Z drive's reaction); `dz(0) = −Fd0_Z/kz(y0)` | m, m/s | network node | head z node, `storage` mz | structure.py | P, O | preserve |
-| ST-7 | `fzb`: `st.Fz = m_Z·st.az` applied to the Z carriage (it rides on the head) | N | network element | GAP: the Z drive spring's displacement involves three nodes (rotor, Z carriage, head) (G-1) | structure.py | P | improve: absolute coordinates with a three-node spring remove the reading of `st.az` |
+| ST-7 | `fzb`: `st.Fz = m_Z·st.az` applied to the Z carriage (it rides on the head) | N | network element | Golf `Transmission(..., base=head_z)`: one drive spring over three nodes, stretch θ/G + z_head − z_carriage; the Z carriage node is absolute | axis.py (`Axis(base=...)`), machine.py | P | ported (improve): no inertial force is read back; the Z friction acts on the velocity relative to the head with no reaction on the head (`Friction(reaction=False)`, the page/sim.js law, `z_friction="head_no_reaction"`); G-1 resolved |
 | ST-8 | Modal masses `mx = mz = M_HEAD + 0.4·m_frame` (116.7 kg); `Ix`, `Iz` of the box column; `L = Y_RT − Y_RB`; `y0 = Y_RB` | kg, m⁴, m | parameter | `parameter` | `cnc/simulation.py` | A | preserve |
-| ST-9 | `S.off` (verification only): removes `st.Fx` and `st.Fz`, but `dx` still integrates `−X.a` | - | parameter | parameter `struct.on` | structure.py | U | defect (minor): not a clean removal (D-17) |
+| ST-9 | `S.off` (verification only): removes `st.Fx` and `st.Fz`, but `dx` still integrates `−X.a` | - | parameter | `Machine(structure=False)`: no head nodes; the tip reads the carriages; Z's drive and friction act against the frame | machine.py | A (free drive, VE-1) | ported (improve): a clean removal, D-17 does not apply to the Golf model |
 
 ## Tool tip
 
@@ -243,12 +249,12 @@ step; with events cutting steps, time weighting must be stated (G-7).
 
 | ID | JS name, equation | Units | Owner | Golf primitive | Python piece | Validation | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| VE-1 | `freeDrive(P, A)`: all losses 0, gravity 0, `η = 1`, `c = 0`, rope off, detent 0, `f_bw = 1e-9` (loop nearly open, avoids `ie0 = 0/0`), structure off; the tested axis starts with `Fd0_test = 1000` N; 1.2 s idle; frequency from falling zero crossings of `F_d` (linear interpolation); energy `½mv² + ½J_m w² + ½k d²`, first and last tenth compared. Wants `sqrt(k(1/m + 1/(J_m G²)))/2π` | Hz, % | host Python | parameters with `change: rebuild`; energy report; crossing times (GAP G-8) | `cnc/sim/verify.py` | A (R80 < 1 %, R81 < 0.1 %) | improve: use Golf's energy terms (residual per step) and a loop-off mode instead of `f_bw = 1e-9` |
-| VE-2 | `steadyTorque(P, A)`: rapid over the axis travel less 20 mm each end; mean `T_m` from `v/acc + 0.4` s to `T − v/acc − 0.05` s; wants `(Fc + bv·v − grav − (Y ? T0 − Fc_cw/2 : 0))/(G·η) + b_m·G·v + T_det·n_mot` | N·m | host Python | `mean` monitor with `when` | verify.py | A (R82 < 1 %) | preserve |
-| VE-3 | `atRest(P)`: idle 0.5 s; `worst` = max `|tip − tip(after first step)|`; `sag = |tip.ez|` at the end | µm | host Python | `operating_point` then a run; `max`/`min` monitors | verify.py | O, A (R83 < 0.1 µm) | improve: report the equilibrium residual directly |
-| VE-4 | `convergence(P, base)`: `rapids`, `pocket`, `pfail_drop` again at `dt/2`; compares contour, max util (not in fail jobs), vbus, rope_min, X `fail.run` | % | host Python | `settings.timestep` (rebuild) | verify.py | C (R84 < 2 %) | improve: add a third step size and compare the error ratio; include Y/Z runs and trip times |
-| VE-5 | `modes(P)`: drive `f(k, 1/(1/m + 1/(J_m G²)))`, column x `f(48EI_x/L³, mx)`, column z `f(series(48EI_z/L³, k_blocks), mz)`, rope `f(4k, m_cw)` | Hz | host Python | - (later: linearisation) | verify.py | A | questionable: modes taken one at a time; drive X (154 Hz) and column x (140 Hz) are coupled through the X carriage and will split (D-18) |
-| VE-6 | `cnc/checks/dynamics.py` R80-R84 read `_verify` | - | host Python | - | `cnc/checks/dynamics.py` | - | preserve |
+| VE-1 | `freeDrive(P, A)`: all losses 0, gravity 0, `η = 1`, `c = 0`, rope off, detent 0, `f_bw = 1e-9` (loop nearly open, avoids `ie0 = 0/0`), structure off; the tested axis starts with `Fd0_test = 1000` N; 1.2 s idle; frequency from falling zero crossings of `F_d` (linear interpolation); energy `½mv² + ½J_m w² + ½k d²`, first and last tenth compared. Wants `sqrt(k(1/m + 1/(J_m G²)))/2π` | Hz, % | host Python | parameters with `change: rebuild`; energy report; crossing times (GAP G-8) | `cnc/sim/verify.py` | A (R80 < 1 %, R81 < 0.1 %) | ported (`verify_machine.free_drive`): `Machine(loop=False, structure=False, counterweight=False, spindle=False, carriage_offsets=...)`; frequency from a `crossings` monitor; Golf's kinetic + spring terms equal the hand energy to 6e-14 J; parametric work 0 |
+| VE-2 | `steadyTorque(P, A)`: rapid over the axis travel less 20 mm each end; mean `T_m` from `v/acc + 0.4` s to `T − v/acc − 0.05` s; wants `(Fc + bv·v − grav − (Y ? T0 − Fc_cw/2 : 0))/(G·η) + b_m·G·v + T_det·n_mot` | N·m | host Python | `mean` monitor with `when` | verify.py | A (R82 < 1 %) | ported (`verify_machine.steady_torque`), whole machine |
+| VE-3 | `atRest(P)`: idle 0.5 s; `worst` = max `|tip − tip(after first step)|`; `sag = |tip.ez|` at the end | µm | host Python | `operating_point` then a run; `max`/`min` monitors | verify.py | O, A (R83 < 0.1 µm) | ported (`verify_machine.rest`): from the operating point at Golf's default tolerance; residuals reported (largest 1e-12 of its terms) |
+| VE-4 | `convergence(P, base)`: `rapids`, `pocket`, `pfail_drop` again at `dt/2`; compares contour, max util (not in fail jobs), vbus, rope_min, X `fail.run` | % | host Python | `settings.timestep` (rebuild) | verify.py | C (R84 < 2 %) | ported (`verify_machine.convergence`): dt, dt/2, dt/4 and rk4 at dt; Y/Z runs, trip and settle times added; pfail run beside them (`conv_pfail`); stop times kept apart (`conv_stop`) |
+| VE-5 | `modes(P)`: drive `f(k, 1/(1/m + 1/(J_m G²)))`, column x `f(48EI_x/L³, mx)`, column z `f(series(48EI_z/L³, k_blocks), mz)`, rope `f(4k, m_cw)` | Hz | host Python | - (later: linearisation) | verify.py | A | ported as JS (`measures.modes`); D-18 reported beside it (`verify_machine.coupled_modes`): the X and Z chains as linear models, and a Golf free-response run in each mode shape |
+| VE-6 | `cnc/checks/dynamics.py` R80-R84 read `_verify` | - | host Python | - | `cnc/checks/dynamics.py` | - | preserve: `verify_machine.verify(P)` returns `_verify` in this shape; `tests/test_sim_verify.py` runs dynamics.py unchanged on it |
 
 ## Checks R69-R79 (`checks(P, R)`, also in `cnc/checks/dynamics.py`)
 
@@ -319,20 +325,20 @@ the Golf model and parameter digests.
 
 ## Design gaps
 
-Equations above that the current Golf system-model design does not cover yet. Each needs a Golf
-change or a stated reformulation before the port.
+Equations that the first Golf system-model design did not cover. Each was resolved before or
+during the port; the last column says how.
 
-| ID | Needed for | Gap |
-| --- | --- | --- |
-| G-1 | ST-7 (Z drive on the moving head) | An element whose relative displacement involves three nodes: Z rotor, Z carriage and head z. Elements take two terminals with ratios `ra`, `rb`. |
-| G-2 | ST-3, ST-5 (column) | `spring_damper` with `k` and `c` as expressions of states (position-dependent stiffness, `c = 2ζ·sqrt(k·m)`), and an energy term for a stiffness that changes in time. |
-| G-3 | AX-5 (transmission loss) | A friction `limit` that reads another element's force. By the design's ordering an `<element>.through` is a network output, so reading it inside the network is an algebraic loop, although the spring force depends only on states. |
-| G-4 | CW-3, SP-5 | A dissipative element with a nonlinear law (`Fc·tanh(v/v0)`, loss power over speed). A `source` counts as external work, a `damper` is linear. |
-| G-5 | AX-12 | Friction `c` as an expression; the JS updates `z` before computing the force, the design integrates `z` with the states: parity needs a tolerance for this. |
-| G-6 | CW-7 in general | An event action delayed by a time after its event (brake drop-out after a detected fault). Timed events suffice only while the failure time is known in advance. |
-| G-7 | ME-6, ME-9, all monitors | Monitor semantics with variable steps (time-weighted means), a window that is not yet full, and values captured at an event. |
-| G-8 | VE-1 | Times of zero crossings of a variable (interpolated), or a full-rate recording of one variable. |
-| G-9 | SP-5 | `sign(0)`: the JS uses +1. |
+| ID | Needed for | Gap | Resolved by |
+| --- | --- | --- | --- |
+| G-1 | ST-7 (Z drive on the moving head) | An element whose relative displacement involves three nodes: Z rotor, Z carriage and head z. Elements take two terminals with ratios `ra`, `rb`. | Golf multi-node element terms; `Transmission(..., base=node)` uses them. The router first had its own `BaseDrive`, now replaced. |
+| G-2 | ST-3, ST-5 (column) | `spring_damper` with `k` and `c` as expressions of states (position-dependent stiffness, `c = 2ζ·sqrt(k·m)`), and an energy term for a stiffness that changes in time. | Golf springs take expression stiffness and damping; the energy from a changing stiffness is booked as parametric work. |
+| G-3 | AX-5 (transmission loss) | A friction `limit` that reads another element's force. By the design's ordering an `<element>.through` is a network output, so reading it inside the network is an algebraic loop, although the spring force depends only on states. | `Transmission(efficiency=..., loss_damping=...)`: the loss friction's limit follows the drive force inside Golf. |
+| G-4 | CW-3, SP-5 | A dissipative element with a nonlinear law (`Fc·tanh(v/v0)`, loss power over speed). A `source` counts as external work, a `damper` is linear. | Golf `dissipator` element and the `Dissipator` component; its power is booked as dissipation. |
+| G-5 | AX-12 | Friction `c` as an expression; the JS updates `z` before computing the force, the design integrates `z` with the states: parity needs a tolerance for this. | Friction damping is an expression. The one-step ordering difference is kept and every parity tolerance states it (tests/test_sim_x_axis.py, test_sim_machine.py). |
+| G-6 | CW-7 in general | An event action delayed by a time after its event (brake drop-out after a detected fault). Timed events suffice only while the failure time is known in advance. | Delayed actions with `after` as an expression of parameters, logged under their own id; Golf's `Brake(delay=...)` uses them. |
+| G-7 | ME-6, ME-9, all monitors | Monitor semantics with variable steps (time-weighted means), a window that is not yet full, and values captured at an event. | Monitors weight by step length; `window_mean_max` divides by the elapsed time until the window is full (the JS box); captures are `set_discrete` actions in the event. Monitors start at the applied operating point. |
+| G-8 | VE-1 | Times of zero crossings of a variable (interpolated), or a full-rate recording of one variable. | The `crossings` monitor (interpolated times, direction, `when`); free drive and the mode runs use it. |
+| G-9 | SP-5 | `sign(0)`: the JS uses +1. | No Golf change: spindle.py writes `select(w >= 0, 1, −1)`, the JS value. |
 
 ## Known defects and questionable modelling
 
@@ -357,10 +363,10 @@ the model is a choice that could change a result and should be stated or improve
 | D-14 | Lookup by `|x|` | `lookup` blocks always take `|x|` | Correct for the pull-out curve; any odd table would lose its sign | Golf `lookup` has explicit `abs`/`odd` |
 | D-15 | Transmission efficiency | Loss `|F/G|·(1/η − 1)` the same whether the motor drives or is back-driven | Ball screws are less efficient back-driven; affects power-failure stopping | State as an assumption; option for a separate back-driving efficiency |
 | D-16 | Screw inertia placement | Ballscrew inertia lumped into the carriage mass, on the far side of the one lumped spring | Shifts the drive mode a little; R80 checks the formula for the same placement | State as an assumption |
-| D-17 | `S.off` | With the structure off, `st.Fx = 0` but `dx` still integrates `−X.a` | Verification only; tip x is then the reference frame position | Remove the column nodes instead |
-| D-18 | Modes one at a time | `modes()` and R75 take each drive and the column separately; drive X 154 Hz and column x 140 Hz share the X carriage and are coupled | The coupled frequencies differ from the listed ones; R75 margin uses the uncoupled values | Golf linearisation of the coupled model (later) or a free-vibration run of the coupled pair |
+| D-17 | `S.off` | With the structure off, `st.Fx = 0` but `dx` still integrates `−X.a` | Verification only; tip x is then the reference frame position | Remove the column nodes instead. Done in the Golf model: `Machine(structure=False)` |
+| D-18 | Modes one at a time | `modes()` and R75 take each drive and the column separately; drive X 154 Hz and column x 140 Hz share the X carriage and are coupled | The coupled frequencies differ from the listed ones; R75 margin uses the uncoupled values | Golf linearisation of the coupled model (later) or a free-vibration run of the coupled pair. Reported by `verify_machine.coupled_modes`: X 141.0 / 181.0 Hz, Z 140.0 / 239.3 Hz (column at mid-span); R75 7.017 alone, 6.999 together; R75 still reads the modes alone |
 | D-19 | `Run()` side effects | `Run()` writes `x0`, `Fd0`, `Td0` and `build()` writes `gains` into the shared parameter object | Later runs and `clone(P)` in `verify()` inherit them; harmless today because each `Run` recomputes them | Build specs from immutable parameters |
 | D-20 | Event timing | Mains failure, brake and driver trips act at the first 0.1 ms step at or after the condition | Up to one step of error in trip and stop times | Golf locates events and timed events exactly; parity tolerance one step |
 | D-21 | `tip_end`, `sat_s` | `tip_end` is meaningless for jobs that stop early; `sat_s` is never set | Misleading fields in the result | Drop `sat_s`; report `tip_end` only for completed programs |
 | D-22 | Jog | A jog restarts the model "at rest" from the playback pose | Velocities, friction and controller states are lost | Continue from a checkpoint |
-| D-23 | Convergence check | Only one halving; X is the only axis whose power-failure run is compared; pfail (frozen command) not included | Does not show the order of convergence or the trip-time sensitivity | Three step sizes; include all axes and `pfail` |
+| D-23 | Convergence check | Only one halving; X is the only axis whose power-failure run is compared; pfail (frozen command) not included | Does not show the order of convergence or the trip-time sensitivity | Three step sizes; include all axes and `pfail`. Done in `verify_machine.convergence`; pfail's least rope tension changes 2.24 % from dt to dt/2 (open, see docs/simulation-machine.md) |
