@@ -10,13 +10,17 @@ uv sync --locked
 uv run python tools/serve_simulation.py
 ```
 
-Open the URL printed by the server for the viewer with live Golf CCD. Node.js
-must also be on `PATH` for the JavaScript plant simulation and its tests.
+Open the URL printed by the server for the viewer. Node.js must also be on
+`PATH` for the JavaScript plant simulation (`page/sim.js`, kept as the parity
+reference) and its tests.
 
-Plant playback is a motion preview while Golf CCD checks its solver segments in
-the background. The viewer reports the checked-through time and marks playback
-ahead of it as unchecked. Headless CCD verification waits for the checks; preview
-playback alone is not a clearance result.
+The Simulation tab plays the jobs' Golf system recordings (`page/jobs/`,
+written by `cnc/sim/recording.py` when router.py builds the page) with Cinema
+JS's system components: block diagram, scopes, measures, event log, and the
+gantry, Y carriage and Z slide moved by the recorded axes. The page does not run
+the model. To rewrite the recordings without a full router.py run:
+`uv run python tools/sim_recordings.py [job ...]` (it needs a golf_py with
+`Run.export`).
 
 Other commands:
 

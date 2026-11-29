@@ -45,7 +45,7 @@ def mesh_of(p, chord=0.05, angle=10.0):
 _c1 = REF[0] - SP_OFF
 V = PageView("Tilted-bed CNC router · 2400 × 1200",
              "Concept design, bed 10° from vertical, salvaged 9 kW ISO30 spindle on a 240 V 15 A circuit",
-             components=["sim.js", "sim-page.js", "sim-ui.js", "build.js", "sweeps.js", "flex.js", "confirm.js"], whole="whole machine", bought_word="salvaged")
+             components=["sim-page.js", "sim-ui.js", "build.js", "sweeps.js", "flex.js", "confirm.js"], whole="whole machine", bought_word="salvaged")
 V.update({"tilt": TILT, "h0": H0, "parts": {}, "ranges": {
         "x": [X_TRAVEL[0], X_TRAVEL[1]], "x_work": list(X_WORK), "y": list(Y_WORK), "tip": [TIP_MIN, ZN_MAX - TIP_TO_NOSE]},
      "reeve": REEVE, "cw_ref": REF[1], "pose": list(POSE), "park": [X_TRAVEL[0], Y_WORK[0], ZN_MAX - TIP_TO_NOSE], "viz": {}})
@@ -166,6 +166,13 @@ for _rid in ("R69", "R70", "R71", "R72", "R73", "R74", "R75", "R76", "R77", "R78
 V["viz"] = viz
 V["sim"] = {"params": SIM_P, "results": {j: {k: v for k, v in SIM_R[j].items() if k != "steady"} for j in SIM_JOBS}, "overrun_ok": OVERRUN_OK,
             "verify": SIM_V, "digest": SIM.digest(SIM_P)}
+# the jobs' Golf system recordings, played by page/sim-ui.js with cinema_js's system components (page/jobs)
+from cnc.sim import recording as _simrec
+from cnc.geometry.world import world as _world
+_t_sr = _time.time()
+V["sim"]["recordings"] = _simrec.page_index(_simrec.write_recordings(
+    json.loads(json.dumps(SIM_P)), _simrec.part_transfers(items, _world), "page/jobs", TIP_MIN))
+print(f"simulation recordings: {sum(j['bytes'] for j in V['sim']['recordings']['jobs']) / 1e6:.1f} MB in {_time.time() - _t_sr:.0f} s")
 # what each requirement is about, for grouping the list on the page
 V["req_topics"] = {
     "Sheet and travel": ["R1", "R2", "R3", "R4", "R5", "R14"],
