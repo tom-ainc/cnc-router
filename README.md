@@ -16,11 +16,13 @@ reference) and its tests.
 
 The Simulation tab plays the jobs' Golf system recordings (`page/jobs/`,
 written by `cnc/sim/recording.py` when router.py builds the page) with Cinema
-JS's system components: block diagram, scopes, measures, event log, and the
-gantry, Y carriage and Z slide moved by the recorded axes. The page does not run
-the model. To rewrite the recordings without a full router.py run:
+JS's system components: block diagram, scopes with programmed (dashed) lines and
+requirement limits, measures, event log, and the gantry, Y carriage and Z slide
+moved by the recorded axes, with the tool tip's path and sliders that magnify
+the servo errors and the column's deflection. The page does not run the model.
+To rewrite the recordings without a full router.py run:
 `uv run python tools/sim_recordings.py [job ...]` (it needs a golf_py with
-`Run.export`).
+`Run.export(precision=...)`, `transfer_url` parts and full-rate windows).
 
 Other commands:
 

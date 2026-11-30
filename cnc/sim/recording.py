@@ -1,33 +1,31 @@
 """Golf system recordings of the jobs, for the page's Simulation tab (cinema_js's system components).
 
-`write_recordings(P, parts, folder)` runs each job with its variables recorded and writes one Golf
-system recording per job (`golf_py.system.Run.export`, format "golf-system-recording" version 1)
-to `<folder>/<job>.json.gz`, and the moving parts' geometry once to `<folder>/parts/<name>.txt`.
-It returns the index the page reads (viewer_data.json's `sim.recordings`).
+`write_recordings(P, parts, folder, tip_min_mm, tip_mm)` runs each job with its variables recorded
+and writes one Golf system recording per job (`golf_py.system.Run.export`, format
+"golf-system-recording" version 1, values rounded to 6 significant figures) to
+`<folder>/<job>.json.gz`, and the moving parts' transfer files once to `<folder>/parts/`; each
+recording names them by `transfer_url`. It returns the index the page reads (viewer_data.json's
+`sim.recordings`).
 
-What is recorded: the variables the page's scopes show (as page/sim-page.js had them) and the
-axis positions and velocities that move the parts, per interval (first, last, min and max of each,
-with their times): 10 ms in the jobs up to 60 s long, 20 ms in the longer cutting jobs, so the six
-files stay near 30 MB gzipped. Nothing is recorded at the full rate (0.1 ms): Golf records a
-full-rate variable over the whole run, and four of them over the profile job alone would be about
-60 MB of JSON; each interval's min and max (and their times) already keep the peaks.
+What is recorded: the variables the page's scopes show (as page/sim-page.js had them) and those
+that move the parts, per interval (first, last, min and max of each, with their times): 10 ms in
+the jobs up to 60 s long, 20 ms in the longer cutting jobs. A few variables are also recorded at
+every step (0.1 ms) in short windows around the moments the requirements read (each job is run once
+first to find them: the largest contour error, torque used, bus voltage, least rope tension) and,
+in the failure jobs, from just before the mains fails until the axes have stopped.
 
-Bodies (the 3D view): the gantry moves along x by X.x; the Y carriage, on the gantry, by the
-column's deflection st.dx (x), Y.x (up the bed) and st.dz (normal to the bed); the Z slide, on the
-Y carriage, by Z.x (relative to the head). The parts are the page's golf parts of the moving groups
-"x", "xy" and "xyz", placed as page/golf has them (each group at pose x = 0, y = 0, tip = TIP_MIN),
-so a motion's offset is that reference. Axes are in the world: the model frame is turned by
-90° − tilt about x (viewer_data.json's frame).
-
-Each file's parts carry `transfer_file` (a path beside the recording) in place of `transfer`, so
-the geometry is written once for the six jobs; the page reads the file into `transfer` before it
-hands the recording to cinema_js (as page/sweeps.js does for the sweep recordings). Files are
-gzipped JSON: the per-interval objects of the format compress about eight times.
+Bodies (the 3D view): the gantry moves along x by the reference ref.px plus the X servo error
+(X carriage − ref.px); the Y carriage, on the gantry, by the column's deflection st.dx (x), ref.py
+plus the Y servo error (up the bed) and st.dz (normal to the bed); the Z slide, on the Y carriage, by
+ref.pz plus the Z servo error (relative to the head). The sums are the carriage positions. The
+views let the page magnify the servo errors and the deflections (×1000 at most, about 0), and trace
+the tool tip. The parts are the page's golf parts of the moving groups "x", "xy" and "xyz", placed
+as page/golf has them (each group at pose x = 0, y = 0, tip = TIP_MIN), so a motion's offset is
+that reference. Axes are in the world: the model frame is turned by 90° − tilt about x
+(viewer_data.json's frame).
 """
-import base64
 import gzip
 import hashlib
-import json
 import math
 import os
 import time
@@ -46,33 +44,71 @@ CUT_JOBS = ("profile", "pocket")
 # The page's moving groups (cnc/outputs/page.py V.group) and the part each becomes in a recording.
 GROUP_PARTS = (("x", "gantry"), ("xy", "y_carriage"), ("xyz", "z_slide"))
 
-# The scopes, as page/sim-page.js showed them: (id, title, unit, [page/sim.js signal names]).
+# Colours of the X, Y and Z lines where a scope pairs each with a dashed line (cinema_js's light
+# series 1-3, so the pairs match the page's light theme).
+XYZ = ("#c2410c", "#1d4ed8", "#15803d")
+
+
+def _xyz(names, labels=("X", "Y", "Z"), dashed=None, dashed_label="programmed"):
+    """Scope lines for three axes: solid, and with `dashed` (three names) a dashed line per axis in
+    the same colour."""
+    out = [(n, l, "solid", c) for n, l, c in zip(names, labels, XYZ)]
+    if dashed:
+        out += [(n, f"{l} {dashed_label}", "dashed", c) for n, l, c in zip(dashed, labels, XYZ)]
+    return out
+
+
+def _plain(*lines):
+    return [(n, l, None, None) for n, l in lines]
+
+
+# The scopes, as page/sim-page.js showed them: (id, title, unit, [(page/sim.js signal name, label,
+# style, colour)], limits(P) -> [(value in the scope's unit, label)]).
 SCOPES = (
-    ("pos", "Position, tool tip", "mm", ["tip.x", "tip.y", "tip.z", "ref.x", "ref.y", "ref.z"]),
-    ("vel", "Velocity, tool tip", "m/min", ["tip.vx", "tip.vy", "tip.vz", "ref.vx", "ref.vy", "ref.vz"]),
-    ("acc", "Acceleration, tool tip", None, ["tip.ax", "tip.ay", "tip.az", "ref.ax", "ref.ay", "ref.az"]),
-    ("err", "Position error, tool tip", "µm", ["tip.ex", "tip.ey", "tip.ez", "tip.contour"]),
-    ("verr", "Velocity error, tool tip", "mm/s", ["tip.evx", "tip.evy", "tip.evz"]),
-    ("aerr", "Acceleration error, tool tip", None, ["tip.eax", "tip.eay", "tip.eaz"]),
-    ("axes", "Axis positions", "mm", ["X.x", "Y.x", "Z.x"]),
-    ("axv", "Axis velocities", "mm/s", ["X.v", "Y.v", "Z.v"]),
-    ("util", "Torque used", None, ["X.util", "Y.util", "Z.util"]),
-    ("tq", "Motor torque (X: both motors) and pull-out", None, ["X.T_m", "Y.T_m", "Z.T_m", "X.T_max", "Y.T_max", "Z.T_max"]),
-    ("rpm", "Motor speed", "rpm", ["X.w_m", "Y.w_m", "Z.w_m"]),
-    ("fd", "Drive force, belt / screw / rack", "N", ["X.F_d", "Y.F_d", "Z.F_d"]),
-    ("cut", "Cutting force", "N", ["cut.F", "cut.Fx", "cut.Fy", "cut.Fz"]),
-    ("spw", "Spindle power", "W", ["sp.P_cut", "sp.P_in"]),
-    ("srpm", "Spindle speed", None, ["sp.rpm", "ref.rpm"]),
-    ("col", "Column deflection at the head", "µm", ["st.dx", "st.dz"]),
-    ("rope", "Counterweight rope", "N", ["cw.T"]),
-    ("bus", "60 V buses", "V", ["pw.X1.V", "pw.X2.V", "pw.Y.V", "pw.Z.V"]),
-    ("psu", "Supply load", "W", ["pw.X1.P_psu", "pw.X2.P_psu", "pw.Y.P_psu", "pw.Z.P_psu"]),
-    ("mains", "Mains current", "A", ["pw.I_mains"]),
-    ("fail", "Power and drivers (on = 1)", None, ["pw.ok", "X.ok", "Y.ok", "Z.ok", "pw.brake"]),
+    ("pos", "Position, tool tip", "mm", _xyz(["tip.x", "tip.y", "tip.z"], dashed=["ref.x", "ref.y", "ref.z"]), None),
+    ("vel", "Velocity, tool tip", "m/min", _xyz(["tip.vx", "tip.vy", "tip.vz"], dashed=["ref.vx", "ref.vy", "ref.vz"]), None),
+    ("acc", "Acceleration, tool tip", "m/s²", _xyz(["tip.ax", "tip.ay", "tip.az"], dashed=["ref.ax", "ref.ay", "ref.az"]), None),
+    ("err", "Position error, tool tip", "µm",
+     _plain(("tip.ex", "X"), ("tip.ey", "Y"), ("tip.ez", "Z"), ("tip.contour", "off the path")),
+     lambda P: [(P["limits"]["contour"], "R69 limit"), (-P["limits"]["contour"], None)]),
+    ("verr", "Velocity error, tool tip", "mm/s", _plain(("tip.evx", "X"), ("tip.evy", "Y"), ("tip.evz", "Z")), None),
+    ("aerr", "Acceleration error, tool tip", "m/s²", _plain(("tip.eax", "X"), ("tip.eay", "Y"), ("tip.eaz", "Z")), None),
+    ("axes", "Axis positions", "mm", _plain(("X.x", "X"), ("Y.x", "Y"), ("Z.x", "Z (on the head)")), None),
+    ("axv", "Axis velocities", "mm/s", _plain(("X.v", "X"), ("Y.v", "Y"), ("Z.v", "Z (on the head)")), None),
+    ("util", "Torque used, of the pull-out torque", "%", _plain(("X.util", "X"), ("Y.util", "Y"), ("Z.util", "Z")),
+     lambda P: [(80, "R70 limit")]),
+    ("tq", "Motor torque (X: both motors) and pull-out", "N·m",
+     _xyz(["X.T_m", "Y.T_m", "Z.T_m"], dashed=["X.T_max", "Y.T_max", "Z.T_max"], dashed_label="pull-out"), None),
+    ("rpm", "Motor speed", "rpm", _plain(("X.w_m", "X"), ("Y.w_m", "Y"), ("Z.w_m", "Z")), None),
+    ("fd", "Drive force, belt / screw / rack", "N", _plain(("X.F_d", "X"), ("Y.F_d", "Y"), ("Z.F_d", "Z")), None),
+    ("cut", "Cutting force", "N", _plain(("cut.F", "feed force"), ("cut.Fx", "x"), ("cut.Fy", "y"), ("cut.Fz", "z")), None),
+    ("spw", "Spindle power", "W", _plain(("sp.P_cut", "cut"), ("sp.P_in", "VFD input")), None),
+    ("srpm", "Spindle speed", "rpm", [("sp.rpm", "actual", "solid", XYZ[0]), ("ref.rpm", "set", "dashed", XYZ[0])], None),
+    ("col", "Column deflection at the head", "µm", _plain(("st.dx", "x, along the sheet"), ("st.dz", "z, normal to the bed")), None),
+    ("rope", "Counterweight rope", "N", _plain(("cw.T", "tension")),
+     lambda P: [(0.5 * P["axes"]["Y"]["cw"]["T0"], "R76 limit (50 % of static)")]),
+    ("bus", "60 V buses", "V", _plain(("pw.X1.V", "X1"), ("pw.X2.V", "X2"), ("pw.Y.V", "Y"), ("pw.Z.V", "Z")),
+     lambda P: [(0.9 * P["power"]["V_max"], "R72 limit")]),
+    ("psu", "Supply load", "W", _plain(("pw.X1.P_psu", "X1"), ("pw.X2.P_psu", "X2"), ("pw.Y.P_psu", "Y"), ("pw.Z.P_psu", "Z")),
+     lambda P: [(P["power"]["psu_w"], "R71 rating (100 ms average)")]),
+    ("mains", "Mains current", "A", _plain(("pw.I_mains", "mains")),
+     lambda P: [(P["limits"]["mains"], "R73 limit (1 s average)")]),
+    ("fail", "Power and drivers (on = 1)", None,
+     _plain(("pw.ok", "mains"), ("X.ok", "X driver"), ("Y.ok", "Y driver"), ("Z.ok", "Z driver"), ("pw.brake", "Y brake on")), None),
 )
 # The scopes shown first (page/sim-page.js scopesOn), and those of a failure job.
 SCOPES_ON = ("pos", "vel", "err", "util", "mains")
 SCOPES_FAIL = ("axes", "axv", "bus", "rope", "fail")
+# Full rate: the half-width (s) of the window around each moment a requirement reads, and the
+# window around the mains failure (s before, s after).
+WINDOW = 0.1
+FAIL_WINDOW = (0.05, 0.8)
+# The monitors whose moments get a full-rate window, and the variables (page/sim.js names) recorded
+# at full rate in the jobs that have them.
+WINDOW_MONITORS = ("me.contour", "me.util_X", "me.util_Y", "me.util_Z", "me.vbus", "me.rope_min")
+FULL_RATE = ("tip.contour", "tip.ex", "tip.ey", "tip.ez", "X.util", "Y.util", "Z.util", "cw.T",
+             "pw.X1.V", "pw.X2.V", "pw.Y.V", "pw.Z.V", "X.v", "Y.v", "Z.v")
+FACTOR = 1000          # the largest magnification the page offers for the servo errors and deflections
 
 
 def names(m):
@@ -89,15 +125,19 @@ def names(m):
     return out
 
 
-class Creep(Component):
-    """R79's measure as monitors: how far each axis moves after the failure's t_f + 2 s
+class PageSignals(Component):
+    """What the page reads that the machine does not compute: each axis's servo error against the
+    reference (the bodies move by reference + error, so the page can magnify the error) and, in a
+    failure job, R79's measure as monitors: how far each axis moves after the failure's t_f + 2 s
     (|x − x2|, x2 the position the failure measures hold from then)."""
 
     def __init__(self, parent, name, m):
-        super().__init__(parent, name, "Movement 2 s after the failure (R79)")
-        after = gs.TIME > q(m.fail_time + 2, "s")
-        for A in machine.AXES:
-            self.monitor(f"creep_{A}", "max", abs(m.axes[A].x - m.fail.x2[A]), when=after, unit="mm")
+        super().__init__(parent, name, "Servo errors for the 3D view; movement 2 s after a failure (R79)")
+        self.servo = {A: self.signal(f"servo_{A}", m.axes[A].x - m.ref[f"p{A.lower()}"], "m") for A in machine.AXES}
+        if m.fail is not None:
+            after = gs.TIME > q(m.fail_time + 2, "s")
+            for A in machine.AXES:
+                self.monitor(f"creep_{A}", "max", abs(m.axes[A].x - m.fail.x2[A]), when=after, unit="mm")
 
 
 def frame_axes(P):
@@ -106,15 +146,26 @@ def frame_axes(P):
     return (0.0, math.cos(a), math.sin(a)), (0.0, -math.sin(a), math.cos(a))
 
 
-def bodies(P, tip_min_mm):
+def bodies(P, tip_min_mm, servo):
+    """The moving parts' bodies; `servo` is PageSignals.servo. Each axis moves by its reference plus
+    its servo error, so that the error alone can be magnified (motion indices in EXAGGERATION)."""
     up, normal = frame_axes(P)
     return [
-        Body("gantry", [Motion.translate("X.carriage.node.position", (1, 0, 0))]),
+        Body("gantry", [Motion.translate("ref.px", (1, 0, 0)), Motion.translate(servo["X"], (1, 0, 0))]),
         Body("y_carriage", [Motion.translate("st.dx", (1, 0, 0)),
-                            Motion.translate("Y.carriage.node.position", up),
+                            Motion.translate("ref.py", up), Motion.translate(servo["Y"], up),
                             Motion.translate("st.head_z.node.position", normal)], parent="gantry"),
-        Body("z_slide", [Motion.translate("Z.x", normal, offset=tip_min_mm / 1000)], parent="y_carriage"),
+        Body("z_slide", [Motion.translate("ref.pz", normal, offset=tip_min_mm / 1000),
+                         Motion.translate(servo["Z"], normal)], parent="y_carriage"),
     ]
+
+
+# (label, [(part, motion index)]): the motions the page may magnify, about 0 (an error or a
+# deflection of zero leaves the part where the reference puts it).
+EXAGGERATION = (
+    ("Servo error", [("gantry", 1), ("y_carriage", 2), ("z_slide", 1)]),
+    ("Column deflection", [("y_carriage", 0), ("y_carriage", 3)]),
+)
 
 
 def measures(P, key, run, mon_ids):
@@ -148,70 +199,81 @@ def measures(P, key, run, mon_ids):
     return out
 
 
-def run_recorded(P, key, parts, tip_min_mm, interval=None, full_rate=(), **options):
-    """One job run to its end with its variables recorded (`full_rate`: page/sim.js names to record
-    at every step as well); returns (run, export JSON text, info)."""
-    t0 = time.perf_counter()
+def _job(P, key, options):
     m = machine.job_model(P, key, **options)
+    page = PageSignals(m.system, "page", m)
+    return m, page
+
+
+def _advance(m, run):
+    m.rest(run)
+    run.advance(math.ceil(m.T / m.dt - 1e-9) * m.dt)
+
+
+def windows(m, monitors):
+    """The full-rate windows of a job: WINDOW around each moment in WINDOW_MONITORS that the run
+    reached, and in a failure job FAIL_WINDOW around the failure; merged where they overlap."""
+    spans = [(r["time"] - WINDOW, r["time"] + WINDOW) for k, r in monitors.items()
+             if k in WINDOW_MONITORS and r.get("value") is not None and r.get("time") is not None]
+    if m.fail_time is not None:
+        spans.append((m.fail_time - FAIL_WINDOW[0], m.fail_time + FAIL_WINDOW[1]))
+    out = []
+    for t0, t1 in sorted((max(0.0, t0), min(m.T, t1)) for t0, t1 in spans):
+        if out and t0 <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], t1)
+        else:
+            out.append([t0, t1])
+    return [tuple(w) for w in out if w[1] > w[0]]
+
+
+def run_recorded(P, key, parts, tip_min_mm, tip_mm, interval=None, **options):
+    """One job run to its end with its variables recorded; returns (run, export JSON text, info).
+    The job runs twice: once to find the moments its requirements read (`windows`), then recorded,
+    with a few variables (FULL_RATE) at every step around those moments. `parts` are (name,
+    transfer_url) pairs; `tip_mm` is the tool tip in the Z slide part's frame."""
+    t0 = time.perf_counter()
+    m, page = _job(P, key, options)
+    run = m.compile().run()
+    _advance(m, run)
+    spans = windows(m, run.monitors())
+    t1 = time.perf_counter()
+    m, page = _job(P, key, options)
     if interval is None:
         interval = INTERVAL if m.T <= LONG_JOB else 2 * INTERVAL
-    if m.fail is not None:
-        Creep(m.system, "page", m)
     nm = names(m)
-    used = [n for _, _, _, sig in SCOPES for n in sig if n in nm]
-    full = [nm[n] for n in full_rate]
-    key_of = lambda v: getattr(v, "id", None) or repr(v)          # noqa: E731  (Golf ids; record() keeps repeats)
-    full_ids = {key_of(v) for v in full}
-    move = [m.axes["X"].carriage.node.position, m.axes["Y"].carriage.node.position, m.axes["Z"].x,
-            m.st.dx, m.st.head_z.node.position]
-    rec, seen = [], set(full_ids)
-    for v in [nm[n] for n in used] + move:
-        if key_of(v) not in seen:
-            seen.add(key_of(v))
-            rec.append(v)
-    m.system.record(vars=rec, interval=interval, full_rate=full)
-    model = m.compile()
-    run = model.run()
-    m.rest(run)
-    n = math.ceil(m.T / m.dt - 1e-9)
-    run.advance(n * m.dt)
-    t1 = time.perf_counter()
+    used = [n for _, _, _, lines, _ in SCOPES for n, *_ in lines if n in nm]
+    full = [nm[n] for n in FULL_RATE if n in nm] if spans else []
+    move = [m.ref["px"], m.ref["py"], m.ref["pz"], *page.servo.values(), m.st.dx, m.st.head_z.node.position]
+    m.system.record(vars=[nm[n] for n in used] + move, interval=interval,
+                    full_rate=full + move if spans else [], windows=spans)
+    run = m.compile().run()
+    _advance(m, run)
+    t2 = time.perf_counter()
     mon_ids = set(run.monitors())
     vid = lambda n: run._id(nm[n])                                  # noqa: E731
     shown = SCOPES_FAIL if key.startswith("pfail") else SCOPES_ON
     order = sorted(SCOPES, key=lambda s: (s[0] not in shown, shown.index(s[0]) if s[0] in shown else 0))
-    scopes = [{"title": title, "variables": [vid(n) for n in sig if n in nm], "unit": unit}
-              for sid, title, unit, sig in order if any(n in nm for n in sig)]
-    text = run.export(parts=parts, bodies=bodies(P, tip_min_mm),
-                      views={"scopes": scopes, "measures": measures(P, key, run, mon_ids)})
-    info = {"steps": run.steps, "seconds": run.time, "run_s": t1 - t0, "export_s": time.perf_counter() - t1,
-            "variables": len(rec), "full_rate": len(full), "interval": interval, "fail_time": m.fail_time,
-            "signals": {n: vid(n) for n in nm if n in used or n in full_rate}}
+    scopes = []
+    for sid, title, unit, lines, limits in order:
+        series = [gs.ScopeSeries(vid(n), label=label, style=style, colour=colour)
+                  for n, label, style, colour in lines if n in nm]
+        if series:
+            scopes.append(gs.Scope(title, series=series, unit=unit,
+                                   limits=[gs.Limit(v, label) for v, label in (limits(P) if limits else [])]))
+    up, normal = frame_axes(P)
+    views = {
+        "scopes": scopes,
+        "measures": measures(P, key, run, mon_ids),
+        "traces": [gs.Trace("z_slide", tip_mm, label="tool tip")],
+        "exaggeration": [gs.Exaggeration(label, motions, FACTOR) for label, motions in EXAGGERATION],
+    }
+    text = run.export(parts=[{"name": n, "transfer_url": u} for n, u in parts],
+                      bodies=bodies(P, tip_min_mm, page.servo), views=views, precision=6)
+    info = {"steps": run.steps, "seconds": run.time, "run_s": t2 - t1, "find_s": t1 - t0,
+            "export_s": time.perf_counter() - t2, "variables": len(set(used)) + len(move),
+            "full_rate": len(full) + len(move) if spans else 0, "windows": spans, "interval": interval,
+            "fail_time": m.fail_time, "signals": {n: vid(n) for n in nm if n in used or n in FULL_RATE}}
     return run, text, info
-
-
-def _round(x, digits=6):
-    if isinstance(x, float) and x != 0.0 and math.isfinite(x):
-        return round(x, digits - 1 - int(math.floor(math.log10(abs(x)))))
-    return x
-
-
-def compact(rec):
-    """Rounds the recorded values to 6 significant digits and times to 1 µs (the step is 100 µs)."""
-    r = rec["recording"]
-    for s in r.get("series", []):
-        for iv in s.get("intervals", []):
-            for k, v in iv.items():
-                if k.endswith("time"):
-                    iv[k] = round(v, 6)
-                elif k != "index":
-                    iv[k] = _round(v)
-    if "full_rate_times" in r:
-        r["full_rate_times"] = [round(t, 6) for t in r["full_rate_times"]]
-    for s in r.get("full_rate", []):
-        if "values" in s:
-            s["values"] = [_round(v) for v in s["values"]]
-    return rec
 
 
 def part_transfers(items, world):
@@ -235,35 +297,34 @@ def part_transfers(items, world):
     return out
 
 
-def write_recordings(P, transfers, folder, tip_min_mm, keys=None, page_root="page"):
-    """Runs the jobs (`keys`, default every job) and writes their recordings to `folder`; returns
-    the index for viewer_data.json's sim.recordings: {"jobs": [{key, label, note, file, bytes,
-    seconds, ...}], "parts": {part: [member part names]}, "interval": s}."""
+def write_recordings(P, transfers, folder, tip_min_mm, tip_mm, keys=None, page_root="page"):
+    """Runs the jobs (`keys`, default every job) and writes their recordings to `folder`, with the
+    parts' transfer files in `folder`/parts (named by a hash of their content); returns the index
+    for viewer_data.json's sim.recordings: {"jobs": [{key, label, note, file, bytes, seconds,
+    ...}], "parts": {part: {file, members, bytes}}, "interval": s}. `tip_mm` is the tool tip at
+    the reference pose, in the world (the frame the parts are placed in)."""
     os.makedirs(os.path.join(folder, "parts"), exist_ok=True)
     rel = os.path.relpath(folder, page_root)
     parts, files = [], {}
     for name, data, members in transfers:
-        text = base64.b64encode(data).decode("ascii")
-        h = hashlib.sha256(text.encode()).hexdigest()[:16]
-        path = os.path.join(folder, "parts", f"{name}-{h}.txt")
+        h = hashlib.sha256(data).hexdigest()[:16]
+        file = f"parts/{name}-{h}.transfer"
+        path = os.path.join(folder, file)
         if not os.path.exists(path):
             for f in os.listdir(os.path.join(folder, "parts")):
                 if f.startswith(name + "-"):
                     os.remove(os.path.join(folder, "parts", f))
-            with open(path, "w") as f:
-                f.write(text)
-        parts.append((name, text))
-        files[name] = (f"parts/{name}-{h}.txt", members, len(text))
+            with open(path + ".tmp", "wb") as f:
+                f.write(data)
+            os.replace(path + ".tmp", path)
+        parts.append((name, file))                 # transfer_url, relative to the recording
+        files[name] = (file, members, len(data))
     jobs = planner.jobs(P)
     index = {"interval": INTERVAL, "jobs": [],
              "parts": {name: {"file": f"{rel}/{p}", "members": mem, "bytes": b} for name, (p, mem, b) in files.items()}}
     for key in keys or list(jobs):
-        run, text, info = run_recorded(P, key, parts, tip_min_mm)
-        rec = compact(json.loads(text))
-        for p in rec["parts"]:
-            p["transfer_file"] = files[p["name"]][0]
-            p["transfer"] = "-"            # read from transfer_file by the page; the format needs a non-empty string
-        body = json.dumps(rec, separators=(",", ":"), ensure_ascii=False).encode()
+        run, text, info = run_recorded(P, key, parts, tip_min_mm, tip_mm)
+        body = text.encode()
         path = os.path.join(folder, f"{key}.json.gz")
         tmp = path + ".tmp"
         with open(tmp, "wb") as f:
@@ -274,13 +335,15 @@ def write_recordings(P, transfers, folder, tip_min_mm, keys=None, page_root="pag
             "key": key, "label": jobs[key]["label"], "note": jobs[key].get("note", ""),
             "file": f"{rel}/{key}.json.gz", "bytes": os.path.getsize(path), "json_bytes": len(body),
             "seconds": info["seconds"], "steps": info["steps"], "variables": info["variables"],
-            "full_rate": info["full_rate"], "interval": info["interval"], "fail_time": info["fail_time"], "run_s": round(info["run_s"], 2),
+            "full_rate": info["full_rate"], "windows": [[round(a, 6), round(b, 6)] for a, b in info["windows"]],
+            "interval": info["interval"], "fail_time": info["fail_time"], "run_s": round(info["run_s"], 2),
             "signals": info["signals"],
             "monitors": {k: {"value": v.get("value"), "time": v.get("time"), "unit": v.get("unit")}
                          for k, v in mon.items()},
         })
         print(f"  {key}: {info['seconds']:.2f} s, {len(body) / 1e6:.1f} MB JSON, "
-              f"{os.path.getsize(path) / 1e6:.2f} MB gzipped, run {info['run_s']:.1f} s", flush=True)
+              f"{os.path.getsize(path) / 1e6:.2f} MB gzipped, {len(info['windows'])} full-rate windows, "
+              f"runs {info['find_s']:.1f} + {info['run_s']:.1f} s, export {info['export_s']:.1f} s", flush=True)
     return index
 
 

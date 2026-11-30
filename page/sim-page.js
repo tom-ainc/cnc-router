@@ -19,9 +19,18 @@
 
   window.SIMPAGE = {
     firstJob: "profile",
-    // the page pose (core.js: x, y and the tool tip, mm) from the recorded tool tip (m): the cable chains, the rope,
-    // the counterweight, the motors and the fasteners follow it; the recording moves the gantry, Y carriage and Z slide
-    pose: { keys: ["x", "y", "tip"], act: ["tip.x", "tip.y", "tip.z"], scale: 1000 },
+    // the page pose (core.js: x, y and the tool tip, mm, in the model's frame) from where the recording puts the Z
+    // slide (with the magnification shown): the cable chains, the rope, the counterweight, the motors and the
+    // fasteners follow it. The Z slide's first motion is along the bed normal from the reference tip (its offset),
+    // the Y carriage's second up the bed (cnc/sim/recording.py bodies).
+    pose(playback) {
+      const body = (part) => playback.recording.bodies.find(b => b.part === part);
+      const z = body("z_slide"), y = body("y_carriage"), at = playback.poses.get("z_slide");
+      if (!z || !y || !at) return null;
+      const d = at.position_mm, dot = (a) => d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+      const n = z.motions[0], up = y.motions[1].axis;
+      return { x: d[0], y: dot(up), tip: n.offset * n.scale + dot(n.axis) };
+    },
     // a requirement from the simulation: which job, which moment, which level of the diagram, what to probe
     focusReq(id, jobs) {
       const run = jobs.filter(j => !j.key.startsWith("pfail")), cut = jobs.filter(j => CUT.includes(j.key));

@@ -171,7 +171,7 @@ from cnc.sim import recording as _simrec
 from cnc.geometry.world import world as _world
 _t_sr = _time.time()
 V["sim"]["recordings"] = _simrec.page_index(_simrec.write_recordings(
-    json.loads(json.dumps(SIM_P)), _simrec.part_transfers(items, _world), "page/jobs", TIP_MIN))
+    json.loads(json.dumps(SIM_P)), _simrec.part_transfers(items, _world), "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN)))
 print(f"simulation recordings: {sum(j['bytes'] for j in V['sim']['recordings']['jobs']) / 1e6:.1f} MB in {_time.time() - _t_sr:.0f} s")
 # what each requirement is about, for grouping the list on the page
 V["req_topics"] = {

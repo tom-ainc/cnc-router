@@ -57,3 +57,40 @@ test('the tab lists the jobs and claims the simulation requirements', () => {
   assert.ok(comp.claimsReq('R69') && comp.claimsReq('R79'));
   assert.ok(!comp.claimsReq('R1'));
 });
+
+// a job's recording as cinema_js reads it (gzipped JSON)
+const recordingOf = (j) => JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync('page/' + j.file)));
+
+test('the recordings name the shared part files by transfer_url and carry the 3D and scope views', () => {
+  const files = new Set(Object.values(R.parts).map(p => p.file));
+  for (const j of R.jobs) {
+    const rec = recordingOf(j), base = j.file.replace(/[^/]*$/, '');
+    for (const p of rec.parts) {
+      assert.ok(p.transfer_url && !('transfer' in p), p.name);
+      assert.ok(files.has(base + p.transfer_url), p.transfer_url);
+    }
+    assert.deepEqual(rec.views.traces.map(t => t.part), ['z_slide']);
+    assert.deepEqual(rec.views.exaggeration.map(e => [e.label, e.factor, e.about]), [['Servo error', 1000, 0], ['Column deflection', 1000, 0]]);
+    const limits = rec.views.scopes.flatMap(s => (s.limits || []).map(l => l.label)).filter(Boolean).map(l => l.split(' ')[0]);
+    for (const id of ['R69', 'R70', 'R71', 'R72', 'R73', 'R76']) assert.ok(limits.includes(id), `${j.key}: ${id} limit line`);
+    const pos = rec.views.scopes.find(s => s.title.startsWith('Position, tool tip'));
+    assert.deepEqual(pos.series.filter(s => s.style === 'dashed').map(s => s.variable), ['ref.px', 'ref.py', 'ref.pz']);
+    // full-rate windows: the recording lists them, and the index has the same ones
+    assert.equal(rec.recording.full_rate_windows.length, j.windows.length);
+    assert.ok(j.windows.length > 0 && rec.recording.full_rate_times.length > 0);
+  }
+});
+
+test('the page pose from the Z slide equals the recorded tool tip (reference + servo error + deflection)', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const j = R.jobs.find(q => q.key === 'pfail'), rec = recordingOf(j);
+  const col = Object.fromEntries(rec.recording.series.map(s => [s.id, s]));
+  const chain = ['gantry', 'y_carriage', 'z_slide'].map(p => rec.bodies.find(b => b.part === p));
+  for (const k of [0, 300, 910, 1200, col['tip.x'].last.length - 1]) {
+    const d = [0, 0, 0];
+    for (const b of chain) for (const m of b.motions) for (let i = 0; i < 3; i++) d[i] += (col[m.variable].last[k] - m.offset) * m.scale * m.axis[i];
+    const q = S.pose({ recording: rec, poses: new Map([['z_slide', { position_mm: d }]]) });
+    const tip = ['tip.x', 'tip.y', 'tip.z'].map(v => col[v].last[k] * 1000);
+    assert.ok(Math.abs(q.x - tip[0]) < 0.01 && Math.abs(q.y - tip[1]) < 0.01 && Math.abs(q.tip - tip[2]) < 0.01, `${k}: ${[q.x, q.y, q.tip]} vs ${tip}`);
+  }
+});

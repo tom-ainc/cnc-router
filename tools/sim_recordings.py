@@ -2,7 +2,7 @@
 uv run python tools/sim_recordings.py [job ...]
 
 Runs each job (cnc/sim/recording.py), writes page/jobs/<job>.json.gz and the moving parts'
-geometry (page/jobs/parts/), and puts the index into page/viewer_data.json's sim.recordings, as
+transfer files (page/jobs/parts/, which the recordings name by transfer_url), and puts the index into page/viewer_data.json's sim.recordings, as
 cnc/outputs/page.py does in a full build. Reads sim_params.json, which router.py writes.
 """
 import importlib
@@ -28,16 +28,16 @@ def main():
             importlib.import_module(stage)
         if stage == 'cnc.parts.items':
             break
-    from cnc.geometry.world import world
+    from cnc.geometry.world import world, wpt
     from cnc.params import TIP_MIN
     from cnc.parts.items import items
     from cnc.sim import recording, params
     print(f"design loaded in {time.time() - t0:.0f} s", flush=True)
     transfers = recording.part_transfers(items, world)
     for name, data, members in transfers:
-        print(f"  part {name}: {len(members)} parts, {len(data) * 4 / 3 / 1e6:.1f} MB as base64", flush=True)
+        print(f"  part {name}: {len(members)} parts, {len(data) / 1e6:.1f} MB", flush=True)
     keys = sys.argv[1:] or None
-    index = recording.write_recordings(params.load(), transfers, "page/jobs", TIP_MIN, keys=keys)
+    index = recording.write_recordings(params.load(), transfers, "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN), keys=keys)
     path = ROOT / "page" / "viewer_data.json"
     V = json.loads(path.read_text())
     old = (V.get("sim") or {}).get("recordings")

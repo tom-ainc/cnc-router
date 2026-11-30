@@ -1,16 +1,18 @@
 // sim-ui.js: the Simulation tab of the systems-simulation skill, a component of the page framework (core.js).
 // It plays the jobs' Golf system recordings (golf_py.system Run.export, written by cnc/sim/recording.py) with
-// cinema_js's system components: the block diagram under the 3D view; the transport, scopes, measures and event log
-// in the tab; and the 3D view driven by the recording. The page does not run the model: the runs happen in Python.
+// cinema_js's system components: the block diagram under the 3D view; the transport, tool path and magnification,
+// scopes, measures and event log in the tab; and the 3D view driven by the recording. The page does not run the
+// model: the runs happen in Python.
 //
-// Data: viewer_data.json's V.sim.recordings = {interval, jobs: [{key, label, note, file, bytes, seconds, monitors}],
-// parts: {part: {file, members}}, signals: {page/sim.js name: Golf variable}}. Each job file is a gzipped system
-// recording whose parts carry "transfer_file" (a file beside it) for "transfer"; the parts are the moving groups,
-// placed as the page's golf model has them, so the page hides those members of its own model while this tab is open.
-// The project's page config (sim-page.js, loaded before it) supplies window.SIMPAGE:
+// Data: viewer_data.json's V.sim.recordings = {interval, jobs: [{key, label, note, file, bytes, seconds, windows,
+// monitors}], parts: {part: {file, members}}, signals: {page/sim.js name: Golf variable}}. Each job file is a gzipped
+// system recording, fetched by its URL; its parts name shared transfer files by transfer_url (relative to the
+// recording). The parts are the moving groups, placed as the page's golf model has them: they are loaded once,
+// shared by every job's playback, and removed when the tab closes; the page hides those members of its own model
+// while the tab is open. The project's page config (sim-page.js, loaded before it) supplies window.SIMPAGE:
 //   firstJob, focusReq(id, jobs) -> {job, t, path, probe, why}, trust(V.sim.verify) -> rows,
-//   pose: {keys, act, scale}: the page pose (core.js) from recorded variables (page/sim.js names), for what the
-//   page moves itself (cable chains, the rope, the counterweight, motors and fasteners).
+//   pose(playback) -> the page pose (core.js) for what the page moves itself (cable chains, the rope, the
+//   counterweight, motors and fasteners), from the recording's moving parts, so it follows the magnification too.
 (function () {
   const comp = { id: "sim", tab: "Simulation", pane: "p-sim", tabId: "t-sim", drives: true,
     stage: `<div class="stage-panel sim-diag sim-sys" id="sim-diag" aria-label="Simulation block diagram"></div>` };
@@ -30,6 +32,11 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
 .sim-bar #sim-play { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 64px; }
 .sim-bar input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
 .sim-bar #sim-t { min-width: 96px; }
+.sim-bar .sim-motion:empty { display: none; }
+.sim-bar .sim-motion label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.sim-bar .sim-motion input[type=range] { flex: none; width: min(180px, 40vw); min-width: 0; }
+.sim-bar .sim-motion output { min-width: 44px; }
+.sim-bar button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .sim-note { font-size: 12px; color: var(--muted); }
 .sim-sec { padding: 8px 10px 0; display: grid; gap: 8px; }
 .sim-reqs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 8px 12px 0; font-size: 12px; color: var(--muted); }
@@ -50,47 +57,39 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
     const members = new Set(R ? Object.values(R.parts).flatMap(p => p.members) : []);
     let job = CFG.firstJob && byKey[CFG.firstJob] ? CFG.firstJob : JOBS[0] && JOBS[0].key;
     let on = false, playback = null, models = null, scopes = null, diagram = null, events = null, meas = null;
-    let unsubscribe = null, ticket = 0, speed = 1;
-    // A recording is hundreds of MB once parsed, so only the one shown is kept.
-    const texts = {};
-    const text = (url) => texts[url] ||= fetch(url).then(r => { if (!r.ok) throw new Error("could not load " + url); return r.text(); }).catch(e => { delete texts[url]; throw e; });
-
-    // a gzipped JSON file (or plain JSON, if the server already decoded it)
-    async function json(url) {
-      const r = await fetch(url); if (!r.ok) throw new Error("could not load " + url);
-      const buf = new Uint8Array(await r.arrayBuffer());
-      if (buf[0] !== 0x1f || buf[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
-      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
-      return JSON.parse(await new Response(stream).text());
-    }
-    async function recording(key) {
-      if (playback && playback.recording && job === key && playback._key === key) return playback.recording;
-      const j = byKey[key], base = j.file.replace(/[^/]*$/, "");
-      const rec = await json(j.file);
-      // the parts' geometry: the shared file once loaded as models; the recording itself needs only a non-empty string
-      await Promise.all(rec.parts.map(async p => { if (p.transfer_file) { p.transfer = models ? "-" : await text(base + p.transfer_file); delete p.transfer_file; } }));
-      return rec;                                       // SystemPlayback validates and copies it
-    }
-    // the moving parts, loaded once and shared by every job's playback (removing a model needs golf's kernel,
-    // which the page does not carry, so they are hidden rather than disposed)
-    async function partModels(rec) {
+    let unsubscribe = null, ticket = 0, speed = 1, traces = true;
+    // the magnification chosen for each exaggeration entry (by label), kept across jobs
+    const magnify = {};
+    // the parts' transfer files, fetched once (a recording is hundreds of MB once parsed, so only the shown one is kept)
+    const partBytes = new Map();
+    const fetchPart = (url) => {
+      if (!partBytes.has(url)) partBytes.set(url, fetch(url).then(async r => {
+        if (!r.ok) throw new Error("could not load " + url);
+        return new Uint8Array(await r.arrayBuffer());
+      }).catch(e => { partBytes.delete(url); throw e; }));
+      return partBytes.get(url);
+    };
+    // the moving parts, loaded once from the first recording's transfer_url files and shared by every job's playback
+    async function partModels(rec, url) {
       if (models) return models;
       const m = new Map();
-      for (const p of rec.parts) {
-        const md = await viewer.load(Uint8Array.from(atob(p.transfer), c => c.charCodeAt(0)));
-        md.style({ visible: false }); m.set(p.name, md);
-      }
-      for (const p of rec.parts) p.transfer = "-";
+      try {
+        for (const p of rec.parts) m.set(p.name, await viewer.load(await fetchPart(new URL(p.transfer_url, url).href)));
+      } catch (e) { await Promise.all([...m.values()].map(md => md.remove())); throw e; }
       return (models = m);
     }
-    const showModels = (vis) => { if (models) for (const md of models.values()) md.style({ visible: vis }); };
+    // the shared models go when the tab closes; the kernel never reads them, so removing them needs no kernel
+    async function removeModels() {
+      const m = models; models = null;
+      if (m) await Promise.all([...m.values()].map(md => md.remove().catch(e => console.error(e))));
+    }
     const hideOwn = (hide) => { for (const n of members) if (items[n]) setItem(n, { visible: !hide }); };
 
     // the page's own moving things (chains, rope, counterweight, motors) follow the recording through the pose
-    const UP = CFG.pose || { keys: [], act: [], scale: 1 };
     function follow() {
-      if (!playback || !UP.keys.length || !on) return;
-      UP.keys.forEach((k, i) => { const v = playback.value(R.signals[UP.act[i]] || UP.act[i]); if (v != null) pose[k] = v * UP.scale; });
+      if (!playback || !on || !CFG.pose) return;
+      const q = CFG.pose(playback); if (!q) return;
+      for (const [k, v] of Object.entries(q)) if (Number.isFinite(v)) pose[k] = v;
       applyPose();
     }
     function clock() {
@@ -104,34 +103,37 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
       unsubscribe && unsubscribe(); unsubscribe = null;
       for (const c of [scopes, diagram, events, meas]) if (c) { try { c.dispose(); } catch (e) { console.error(e); } }
       scopes = diagram = events = meas = null;
-      if (playback) playback.pause();
-      playback = null;
+      const pb = playback; playback = null;
+      return pb ? pb.dispose().catch(e => console.error(e)) : Promise.resolve();
     }
     let loading = Promise.resolve();
     function load(key, then) {
       const my = ++ticket; job = key;
       if ($("sim-job")) $("sim-job").value = key;
-      unload();
-      $("sim-diag").innerHTML = ""; $("sim-scopes").innerHTML = ""; $("sim-panels").innerHTML = "";
+      const gone = unload();
+      $("sim-diag").innerHTML = ""; $("sim-scopes").innerHTML = ""; $("sim-panels").innerHTML = ""; $("sim-motion").innerHTML = "";
       $("sim-note").textContent = `Loading ${byKey[key].label}…`;
       // one load at a time, so an earlier one cannot move the shared models under the current playback
-      loading = loading.catch(() => {}).then(async () => {
+      loading = loading.catch(() => {}).then(() => gone).then(async () => {
         if (my !== ticket) return;
         try {
-          const rec = await recording(key);
-          const m = await partModels(rec);
+          const { recording: rec, url } = await C.fetchSystemRecording(new URL(byKey[key].file, location.href));
           if (my !== ticket) return;
-          playback = new C.SystemPlayback(rec, m); playback._key = key;
-          showModels(on);
+          const m = await partModels(rec, url);
+          if (my !== ticket) return;
+          playback = new C.SystemPlayback(rec, m, { viewer, traces });
+          for (const e of playback.exaggeration) if (magnify[e.label] > 1) playback.setExaggeration(e.label, magnify[e.label]);
           $("sim-time").min = String(playback.startTime); $("sim-time").max = String(playback.endTime);
           const narrow = matchMedia("(max-width: 600px)").matches;
           scopes = C.createSystemScopes($("sim-scopes"), playback, { height: narrow ? 130 : 150 });
           diagram = C.createSystemDiagram($("sim-diag"), playback, { scopes, height: narrow ? 300 : Math.max(280, Math.round(innerHeight * 0.36)) });
           meas = C.createSystemMeasures($("sim-panels"), playback);
           events = C.createSystemEvents($("sim-panels"), playback);
+          motionControls();
           unsubscribe = playback.onChange(() => { clock(); follow(); });
-          const j = byKey[key];
-          $("sim-note").textContent = `${j.note ? j.note + " " : ""}Recorded every ${((j.interval || R.interval) * 1000).toFixed(0)} ms (each interval's min and max kept) from a Golf run of ${j.steps.toLocaleString("en-AU")} steps.`;
+          const j = byKey[key], w = j.windows || [];
+          const fine = w.length ? `, and every 0.1 ms step in ${w.length} window${w.length > 1 ? "s" : ""} (${w.map(([a, b]) => `${a.toFixed(2)}–${b.toFixed(2)} s`).join(", ")}) around the moments the requirements read${j.fail_time != null ? " and the mains failure" : ""} for the 3D view, the tool tip's errors, torque used, the rope, the buses and the axis speeds` : "";
+          $("sim-note").textContent = `${j.note ? j.note + " " : ""}Recorded every ${((j.interval || R.interval) * 1000).toFixed(0)} ms (each interval's min and max kept)${fine}, from a Golf run of ${j.steps.toLocaleString("en-AU")} steps.`;
           reqChips();
           clock(); follow();
           if (then) then();
@@ -141,6 +143,28 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
         }
       });
       return loading;
+    }
+    // the recording's point traces (the tool tip's path) and magnification sliders (servo error, column deflection),
+    // as cinema_js's system inspector offers them: each slider goes from ×1 to the entry's factor on a log scale
+    function motionControls() {
+      const el = $("sim-motion"), views = playback.recording.views;
+      const fmt = (k) => k >= 100 ? Math.round(k).toString() : (+k.toPrecision(2)).toString();
+      el.innerHTML = (views.traces.length ? `<button type="button" id="sim-traces" aria-pressed="${traces}" title="${views.traces.map(t => t.label || t.part).join(", ")}">Tool path</button>` : "") +
+        playback.exaggeration.map((e, i) => {
+          const k = magnify[e.label] || 1, v = k > 1 ? Math.log(k) / Math.log(Math.max(1.0001, e.factor)) : 0;
+          return `<label>${e.label} in 3D <input type="range" min="0" max="1" step="any" value="${v}" data-exaggeration="${i}" aria-label="${e.label}, magnification"><output class="num">×${fmt(k)}</output></label>`;
+        }).join("");
+      const tb = $("sim-traces");
+      if (tb) tb.onclick = () => { traces = !traces; if (playback) playback.traces = traces; tb.setAttribute("aria-pressed", String(traces)); };
+      el.querySelectorAll("[data-exaggeration]").forEach((sl) => {
+        sl.oninput = () => {
+          if (!playback) return;
+          const e = playback.exaggeration[+sl.dataset.exaggeration];
+          const k = Number((Math.max(1, e.factor) ** Number(sl.value)).toPrecision(3));
+          magnify[e.label] = k; sl.nextElementSibling.textContent = `×${fmt(k)}`;
+          playback.setExaggeration(e.label, k); follow();
+        };
+      });
     }
     // the requirements this job's measures read, as chips that open them
     function reqChips() {
@@ -189,6 +213,7 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
             <label>speed <select id="sim-speed" aria-label="Playback speed">${[0.05, 0.1, 0.25, 0.5, 1, 2, 4].map(s => `<option value="${s}"${s === speed ? " selected" : ""}>${s}×</option>`).join("")}</select></label>
             <span id="sim-t" class="num"></span></div>
           <div class="row2"><input id="sim-time" type="range" step="any" min="0" max="1" value="0" aria-label="Simulation time"></div>
+          <div class="row2 sim-motion" id="sim-motion" aria-label="Tool path and magnification"></div>
           <div class="sim-note" id="sim-note"></div></div>
         <div class="sim-reqs" id="sim-reqs"></div>
         <div class="sim-sec sim-sys" id="sim-scopes" aria-label="Scopes"></div>
@@ -203,15 +228,18 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
     function enter() {
       if (!R) return;
       on = true; P.driver = "sim"; document.body.classList.add("sim-mode");
-      clearAnnot(); highlight(null); hideOwn(true); showModels(true);
-      if (!playback && ticket === 0) load(job); else follow();
+      clearAnnot(); highlight(null); hideOwn(true);
+      if (!playback) load(job); else follow();
       setTimeout(() => P.resize(), 0);
     }
+    // closing the tab disposes the playback (its trace overlay) and removes the shared models
     function exit() {
       if (!on) return;
       on = false; P.driver = null; document.body.classList.remove("sim-mode");
-      if (playback) playback.pause();
-      showModels(false); hideOwn(false);
+      ticket++;
+      const gone = unload();
+      loading = loading.catch(() => {}).then(() => gone).then(removeModels);
+      hideOwn(false);
       setTimeout(P.resize, 0);
     }
     // a requirement from the simulation: open the job its worst case is in, at that moment
