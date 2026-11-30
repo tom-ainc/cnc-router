@@ -70,7 +70,20 @@ test('the recordings name the shared part files by transfer_url and carry the 3D
       assert.ok(files.has(base + p.transfer_url), p.transfer_url);
     }
     assert.deepEqual(rec.views.traces.map(t => t.part), ['z_slide']);
-    assert.deepEqual(rec.views.exaggeration.map(e => [e.label, e.factor, e.about]), [['Servo error', 1000, 0], ['Column deflection', 1000, 0]]);
+    assert.deepEqual(rec.views.exaggeration.map(e => [e.label, e.about]), [['Servo error', 0], ['Column deflection', 0]]);
+    // each entry's factor is the job's own: the largest 1-2-5 value up to 1000 that shows the largest value within 100 mm
+    for (const e of rec.views.exaggeration) {
+      const m = j.magnify[e.label], next = { 1: 2, 2: 5, 5: 10 }[e.factor / 10 ** Math.floor(Math.log10(e.factor) + 1e-9)] * 10 ** Math.floor(Math.log10(e.factor) + 1e-9);
+      assert.equal(m.factor, e.factor, `${j.key} ${e.label}`);
+      assert.ok(e.factor >= 1 && e.factor <= 1000, `${j.key} ${e.label} ×${e.factor}`);
+      assert.ok(e.factor === 1 || m.largest_mm * e.factor <= 100 + 1e-6, `${j.key} ${e.label}: ${m.largest_mm} mm × ${e.factor}`);
+      assert.ok(e.factor === 1000 || m.largest_mm * next > 100, `${j.key} ${e.label}: ×${next} would still fit`);
+    }
+    // dashed lines take their solid line's theme colour, so the pairs follow the theme
+    for (const sc of rec.views.scopes) for (const d of sc.series.filter(q => q.style === 'dashed')) {
+      assert.match(d.colour, /^var\(--series-[1-3]\)$/, `${j.key} ${sc.title}`);
+      assert.ok(sc.series.some(q => q.style !== 'dashed' && q.colour === d.colour), `${j.key} ${sc.title}: ${d.colour} has a solid pair`);
+    }
     const limits = rec.views.scopes.flatMap(s => (s.limits || []).map(l => l.label)).filter(Boolean).map(l => l.split(' ')[0]);
     for (const id of ['R69', 'R70', 'R71', 'R72', 'R73', 'R76']) assert.ok(limits.includes(id), `${j.key}: ${id} limit line`);
     const pos = rec.views.scopes.find(s => s.title.startsWith('Position, tool tip'));
@@ -84,7 +97,9 @@ test('the recordings name the shared part files by transfer_url and carry the 3D
 test('the page pose from the Z slide equals the recorded tool tip (reference + servo error + deflection)', () => {
   const S = load(['page/sim-page.js']).window.SIMPAGE;
   const j = R.jobs.find(q => q.key === 'pfail'), rec = recordingOf(j);
-  const col = Object.fromEntries(rec.recording.series.map(s => [s.id, s]));
+  // each series' interval values (`last`), over its segments (one segment each here)
+  const col = Object.fromEntries(rec.recording.series.map(s => [s.id, { last: s.segments.flatMap(g => g.last) }]));
+  assert.ok(rec.recording.series.every(s => s.segments.length === 1 && s.segments[0].start === 0));
   const chain = ['gantry', 'y_carriage', 'z_slide'].map(p => rec.bodies.find(b => b.part === p));
   for (const k of [0, 300, 910, 1200, col['tip.x'].last.length - 1]) {
     const d = [0, 0, 0];

@@ -8,7 +8,7 @@ recording names them by `transfer_url`. It returns the index the page reads (vie
 `sim.recordings`).
 
 What is recorded: the variables the page's scopes show (as page/sim-page.js had them) and those
-that move the parts, per interval (first, last, min and max of each, with their times): 10 ms in
+that move the parts, per interval (min and max with the step each was reached at, and the last value): 10 ms in
 the jobs up to 60 s long, 20 ms in the longer cutting jobs. A few variables are also recorded at
 every step (0.1 ms) in short windows around the moments the requirements read (each job is run once
 first to find them: the largest contour error, torque used, bus voltage, least rope tension) and,
@@ -18,7 +18,8 @@ Bodies (the 3D view): the gantry moves along x by the reference ref.px plus the 
 (X carriage − ref.px); the Y carriage, on the gantry, by the column's deflection st.dx (x), ref.py
 plus the Y servo error (up the bed) and st.dz (normal to the bed); the Z slide, on the Y carriage, by
 ref.pz plus the Z servo error (relative to the head). The sums are the carriage positions. The
-views let the page magnify the servo errors and the deflections (×1000 at most, about 0), and trace
+views let the page magnify the servo errors and the deflections (about 0, up to a factor per job that
+keeps the largest shown displacement within SHOWN mm, ×1000 at most), and trace
 the tool tip. The parts are the page's golf parts of the moving groups "x", "xy" and "xyz", placed
 as page/golf has them (each group at pose x = 0, y = 0, tip = TIP_MIN), so a motion's offset is
 that reference. Axes are in the world: the model frame is turned by 90° − tilt about x
@@ -44,9 +45,9 @@ CUT_JOBS = ("profile", "pocket")
 # The page's moving groups (cnc/outputs/page.py V.group) and the part each becomes in a recording.
 GROUP_PARTS = (("x", "gantry"), ("xy", "y_carriage"), ("xyz", "z_slide"))
 
-# Colours of the X, Y and Z lines where a scope pairs each with a dashed line (cinema_js's light
-# series 1-3, so the pairs match the page's light theme).
-XYZ = ("#c2410c", "#1d4ed8", "#15803d")
+# Colours of the X, Y and Z lines where a scope pairs each with a dashed line: cinema_js's theme
+# series 1-3, so each pair keeps one colour in the light and the dark theme.
+XYZ = ("var(--series-1)", "var(--series-2)", "var(--series-3)")
 
 
 def _xyz(names, labels=("X", "Y", "Z"), dashed=None, dashed_label="programmed"):
@@ -109,6 +110,8 @@ WINDOW_MONITORS = ("me.contour", "me.util_X", "me.util_Y", "me.util_Z", "me.vbus
 FULL_RATE = ("tip.contour", "tip.ex", "tip.ey", "tip.ez", "X.util", "Y.util", "Z.util", "cw.T",
              "pw.X1.V", "pw.X2.V", "pw.Y.V", "pw.Z.V", "X.v", "Y.v", "Z.v")
 FACTOR = 1000          # the largest magnification the page offers for the servo errors and deflections
+SHOWN = 100.0          # mm: a job's factor is the largest 1-2-5 value up to FACTOR that shows its largest
+                       # error or deflection at no more than this
 
 
 def names(m):
@@ -134,6 +137,10 @@ class PageSignals(Component):
     def __init__(self, parent, name, m):
         super().__init__(parent, name, "Servo errors for the 3D view; movement 2 s after a failure (R79)")
         self.servo = {A: self.signal(f"servo_{A}", m.axes[A].x - m.ref[f"p{A.lower()}"], "m") for A in machine.AXES}
+        for A in machine.AXES:                     # the largest of each, for the job's magnification factor
+            self.monitor(f"servo_max_{A}", "max", abs(self.servo[A]), unit="mm")
+        self.monitor("deflect_max_x", "max", abs(m.st.dx), unit="mm")
+        self.monitor("deflect_max_z", "max", abs(m.st.head_z.node.position), unit="mm")
         if m.fail is not None:
             after = gs.TIME > q(m.fail_time + 2, "s")
             for A in machine.AXES:
@@ -160,12 +167,32 @@ def bodies(P, tip_min_mm, servo):
     ]
 
 
-# (label, [(part, motion index)]): the motions the page may magnify, about 0 (an error or a
-# deflection of zero leaves the part where the reference puts it).
+# (label, [(part, motion index)], the PageSignals monitors of its largest value): the motions the
+# page may magnify, about 0 (an error or a deflection of zero leaves the part where the reference
+# puts it).
 EXAGGERATION = (
-    ("Servo error", [("gantry", 1), ("y_carriage", 2), ("z_slide", 1)]),
-    ("Column deflection", [("y_carriage", 0), ("y_carriage", 3)]),
+    ("Servo error", [("gantry", 1), ("y_carriage", 2), ("z_slide", 1)],
+     ("page.servo_max_X", "page.servo_max_Y", "page.servo_max_Z")),
+    ("Column deflection", [("y_carriage", 0), ("y_carriage", 3)], ("page.deflect_max_x", "page.deflect_max_z")),
 )
+
+
+def magnification(monitors):
+    """{label: {"factor", "largest_mm"}} per EXAGGERATION entry, from a run's monitors: the largest
+    1, 2 or 5 × 10^n up to FACTOR (at least 1) at which the entry's largest value (mm) shows at no
+    more than SHOWN mm. A failure job's servo error grows to tens of mm once the reference stops,
+    so its factor is small."""
+    out = {}
+    for label, _, mids in EXAGGERATION:
+        largest = max((abs(monitors[k]["value"]) for k in mids
+                       if k in monitors and monitors[k].get("value") is not None), default=0.0)
+        factor = float(FACTOR)
+        if largest > 0:
+            limit = SHOWN / largest
+            nice = [k * 10.0 ** e for e in range(0, 4) for k in (1, 2, 5)]
+            factor = max([1.0] + [k for k in nice if k <= min(limit, FACTOR)])
+        out[label] = {"factor": factor, "largest_mm": largest}
+    return out
 
 
 def measures(P, key, run, mon_ids):
@@ -235,7 +262,9 @@ def run_recorded(P, key, parts, tip_min_mm, tip_mm, interval=None, **options):
     m, page = _job(P, key, options)
     run = m.compile().run()
     _advance(m, run)
-    spans = windows(m, run.monitors())
+    found = run.monitors()
+    spans = windows(m, found)
+    magnify = magnification(found)
     t1 = time.perf_counter()
     m, page = _job(P, key, options)
     if interval is None:
@@ -265,14 +294,14 @@ def run_recorded(P, key, parts, tip_min_mm, tip_mm, interval=None, **options):
         "scopes": scopes,
         "measures": measures(P, key, run, mon_ids),
         "traces": [gs.Trace("z_slide", tip_mm, label="tool tip")],
-        "exaggeration": [gs.Exaggeration(label, motions, FACTOR) for label, motions in EXAGGERATION],
+        "exaggeration": [gs.Exaggeration(label, motions, magnify[label]["factor"]) for label, motions, _ in EXAGGERATION],
     }
     text = run.export(parts=[{"name": n, "transfer_url": u} for n, u in parts],
                       bodies=bodies(P, tip_min_mm, page.servo), views=views, precision=6)
     info = {"steps": run.steps, "seconds": run.time, "run_s": t2 - t1, "find_s": t1 - t0,
             "export_s": time.perf_counter() - t2, "variables": len(set(used)) + len(move),
             "full_rate": len(full) + len(move) if spans else 0, "windows": spans, "interval": interval,
-            "fail_time": m.fail_time, "signals": {n: vid(n) for n in nm if n in used or n in FULL_RATE}}
+            "fail_time": m.fail_time, "magnify": magnify, "signals": {n: vid(n) for n in nm if n in used or n in FULL_RATE}}
     return run, text, info
 
 
@@ -336,7 +365,8 @@ def write_recordings(P, transfers, folder, tip_min_mm, tip_mm, keys=None, page_r
             "file": f"{rel}/{key}.json.gz", "bytes": os.path.getsize(path), "json_bytes": len(body),
             "seconds": info["seconds"], "steps": info["steps"], "variables": info["variables"],
             "full_rate": info["full_rate"], "windows": [[round(a, 6), round(b, 6)] for a, b in info["windows"]],
-            "interval": info["interval"], "fail_time": info["fail_time"], "run_s": round(info["run_s"], 2),
+            "interval": info["interval"], "fail_time": info["fail_time"],
+            "magnify": {k: {"factor": v["factor"], "largest_mm": round(v["largest_mm"], 6)} for k, v in info["magnify"].items()}, "run_s": round(info["run_s"], 2),
             "signals": info["signals"],
             "monitors": {k: {"value": v.get("value"), "time": v.get("time"), "unit": v.get("unit")}
                          for k, v in mon.items()},

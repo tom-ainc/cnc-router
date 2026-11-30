@@ -7,9 +7,11 @@
 // Data: viewer_data.json's V.sim.recordings = {interval, jobs: [{key, label, note, file, bytes, seconds, windows,
 // monitors}], parts: {part: {file, members}}, signals: {page/sim.js name: Golf variable}}. Each job file is a gzipped
 // system recording, fetched by its URL; its parts name shared transfer files by transfer_url (relative to the
-// recording). The parts are the moving groups, placed as the page's golf model has them: they are loaded once,
-// shared by every job's playback, and removed when the tab closes; the page hides those members of its own model
-// while the tab is open. The project's page config (sim-page.js, loaded before it) supplies window.SIMPAGE:
+// recording). The parts are the moving groups, placed as the page's golf model has them: cinema_js loads them
+// once into the page's one sharedModels map, every job's playback uses them from there, and the page removes them
+// when the tab closes; the page hides those members of its own model while the tab is open. Each job's index
+// entry gives its magnification factors (magnify: {label: {factor, largest_mm}}): the largest shown displacement
+// stays within about 100 mm. The project's page config (sim-page.js, loaded before it) supplies window.SIMPAGE:
 //   firstJob, focusReq(id, jobs) -> {job, t, path, probe, why}, trust(V.sim.verify) -> rows,
 //   pose(playback) -> the page pose (core.js) for what the page moves itself (cable chains, the rope, the
 //   counterweight, motors and fasteners), from the recording's moving parts, so it follows the magnification too.
@@ -36,6 +38,7 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
 .sim-bar .sim-motion label { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .sim-bar .sim-motion input[type=range] { flex: none; width: min(180px, 40vw); min-width: 0; }
 .sim-bar .sim-motion output { min-width: 44px; }
+.sim-bar .sim-motion .sim-why { font-size: 11px; }
 .sim-bar button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 .sim-note { font-size: 12px; color: var(--muted); }
 .sim-sec { padding: 8px 10px 0; display: grid; gap: 8px; }
@@ -56,32 +59,17 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
     const JOBS = R ? R.jobs : [], byKey = Object.fromEntries(JOBS.map(j => [j.key, j]));
     const members = new Set(R ? Object.values(R.parts).flatMap(p => p.members) : []);
     let job = CFG.firstJob && byKey[CFG.firstJob] ? CFG.firstJob : JOBS[0] && JOBS[0].key;
-    let on = false, playback = null, models = null, scopes = null, diagram = null, events = null, meas = null;
+    let on = false, playback = null, scopes = null, diagram = null, events = null, meas = null;
     let unsubscribe = null, ticket = 0, speed = 1, traces = true;
     // the magnification chosen for each exaggeration entry (by label), kept across jobs
     const magnify = {};
-    // the parts' transfer files, fetched once (a recording is hundreds of MB once parsed, so only the shown one is kept)
-    const partBytes = new Map();
-    const fetchPart = (url) => {
-      if (!partBytes.has(url)) partBytes.set(url, fetch(url).then(async r => {
-        if (!r.ok) throw new Error("could not load " + url);
-        return new Uint8Array(await r.arrayBuffer());
-      }).catch(e => { partBytes.delete(url); throw e; }));
-      return partBytes.get(url);
-    };
-    // the moving parts, loaded once from the first recording's transfer_url files and shared by every job's playback
-    async function partModels(rec, url) {
-      if (models) return models;
-      const m = new Map();
-      try {
-        for (const p of rec.parts) m.set(p.name, await viewer.load(await fetchPart(new URL(p.transfer_url, url).href)));
-      } catch (e) { await Promise.all([...m.values()].map(md => md.remove())); throw e; }
-      return (models = m);
-    }
-    // the shared models go when the tab closes; the kernel never reads them, so removing them needs no kernel
+    // the moving parts, by part name: cinema_js loads each once (from the recording's transfer_url) into this map,
+    // and every job's playback uses them from it; they belong to the page, which removes them when the tab closes
+    const parts = new Map();
+    // the kernel never reads them, so removing them needs no kernel
     async function removeModels() {
-      const m = models; models = null;
-      if (m) await Promise.all([...m.values()].map(md => md.remove().catch(e => console.error(e))));
+      const m = [...parts.values()]; parts.clear();
+      await Promise.all(m.map(md => md.remove().catch(e => console.error(e))));
     }
     const hideOwn = (hide) => { for (const n of members) if (items[n]) setItem(n, { visible: !hide }); };
 
@@ -117,12 +105,11 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
       loading = loading.catch(() => {}).then(() => gone).then(async () => {
         if (my !== ticket) return;
         try {
-          const { recording: rec, url } = await C.fetchSystemRecording(new URL(byKey[key].file, location.href));
-          if (my !== ticket) return;
-          const m = await partModels(rec, url);
-          if (my !== ticket) return;
-          playback = new C.SystemPlayback(rec, m, { viewer, traces });
-          for (const e of playback.exaggeration) if (magnify[e.label] > 1) playback.setExaggeration(e.label, magnify[e.label]);
+          const pb = await C.loadSystemRecording(viewer, new URL(byKey[key].file, location.href), { sharedModels: parts, traces });
+          if (my !== ticket) { await pb.dispose(); return; }
+          playback = pb;
+          // a factor chosen in another job carries over, up to this job's own largest factor
+          for (const e of playback.exaggeration) if (magnify[e.label] > 1) playback.setExaggeration(e.label, Math.min(magnify[e.label], e.factor));
           $("sim-time").min = String(playback.startTime); $("sim-time").max = String(playback.endTime);
           const narrow = matchMedia("(max-width: 600px)").matches;
           scopes = C.createSystemScopes($("sim-scopes"), playback, { height: narrow ? 130 : 150 });
@@ -145,14 +132,19 @@ body.sim-mode .ctl, body.sim-mode .stats, body.sim-mode #viewbar { display: none
       return loading;
     }
     // the recording's point traces (the tool tip's path) and magnification sliders (servo error, column deflection),
-    // as cinema_js's system inspector offers them: each slider goes from ×1 to the entry's factor on a log scale
+    // as cinema_js's system inspector offers them: each slider goes from ×1 to the entry's factor on a log scale. The
+    // factor is the job's own (recording.py: the largest 1-2-5 value up to ×1000 that keeps the largest error or
+    // deflection within about 100 mm), and the label says so.
     function motionControls() {
-      const el = $("sim-motion"), views = playback.recording.views;
+      const el = $("sim-motion"), views = playback.recording.views, info = byKey[job].magnify || {};
       const fmt = (k) => k >= 100 ? Math.round(k).toString() : (+k.toPrecision(2)).toString();
+      const mm = (x) => x >= 1 ? `${(+x.toPrecision(3))} mm` : `${(+(x * 1000).toPrecision(3))} µm`;
       el.innerHTML = (views.traces.length ? `<button type="button" id="sim-traces" aria-pressed="${traces}" title="${views.traces.map(t => t.label || t.part).join(", ")}">Tool path</button>` : "") +
         playback.exaggeration.map((e, i) => {
-          const k = magnify[e.label] || 1, v = k > 1 ? Math.log(k) / Math.log(Math.max(1.0001, e.factor)) : 0;
-          return `<label>${e.label} in 3D <input type="range" min="0" max="1" step="any" value="${v}" data-exaggeration="${i}" aria-label="${e.label}, magnification"><output class="num">×${fmt(k)}</output></label>`;
+          const k = Math.min(magnify[e.label] || 1, e.factor), v = k > 1 ? Math.log(k) / Math.log(Math.max(1.0001, e.factor)) : 0;
+          const big = info[e.label] && info[e.label].largest_mm;
+          const why = big ? `largest ${mm(big)} in this job, ${e.factor > 1 ? `×${fmt(e.factor)} at most shows it as ${mm(big * e.factor)}` : "shown as it is"}` : `×${fmt(e.factor)} at most`;
+          return `<label>${e.label} in 3D <input type="range" min="0" max="1" step="any" value="${v}" data-exaggeration="${i}"${e.factor > 1 ? "" : " disabled"} aria-label="${e.label}, magnification up to ×${fmt(e.factor)}"><output class="num">×${fmt(k)}</output><span class="sim-why">(${why})</span></label>`;
         }).join("");
       const tb = $("sim-traces");
       if (tb) tb.onclick = () => { traces = !traces; if (playback) playback.traces = traces; tb.setAttribute("aria-pressed", String(traces)); };
