@@ -17,7 +17,92 @@
   }
   const maxOf = (j, ids) => ids.map(id => ({ ...mon(j, id), id })).filter(r => r.value != null).sort((a, b) => b.value - a.value)[0];
 
+  // Match unit families while letting Cinema convert each trace to the plot's unit.
+  const scopeUnit = unit => {
+    const units = {mm:'m',cm:'m',um:'m','µm':'m','μm':'m',km:'m',ms:'s',us:'s','µs':'s','μs':'s',min:'s',h:'s',g:'kg',kN:'N',mN:'N',kW:'W',kJ:'J',Wh:'J',kPa:'Pa',MPa:'Pa',bar:'Pa',mV:'V',kV:'V',mA:'A',deg:'rad',rev:'rad',kHz:'Hz'};
+    if (!unit || unit === '%') return '1';
+    if (unit === 'rpm') return 'rad/s';
+    return unit.trim().replace(/^Nm$/, 'N·m').replace(/[²³⁴]/g, c => '^' + ({'²':2,'³':3,'⁴':4})[c])
+      .replace(/[A-Za-zµμΩ]+/g, token => units[token] || token).replace(/[ *⋅]+/g, '·');
+  };
+
   window.SIMPAGE = {
+    // Scope the boundary of the currently open plant, not a fixed job-wide dashboard.
+    scopeViews(recording, model) {
+      const recorded = new Set(recording.recording.series.map(s => s.id));
+      const metadata = new Map(recording.metadata.variables.map(v => [v.id, v]));
+      const ports = recording.metadata.components.find(c => c.path === model.path)?.ports || [];
+      const inputs = new Set(ports.filter(p => p.dir === 'in').map(p => p.var));
+      const outputs = new Set(ports.filter(p => p.dir === 'out').map(p => p.var));
+      for (const block of model.blocks) {
+        if (block.kind === 'inport') block.outputs.forEach(id => inputs.add(id));
+        if (block.kind === 'outport') block.inputs.forEach(id => outputs.add(id));
+      }
+      // At the root there is no enclosing plant boundary: use the visible plants' IO.
+      if (model.path == null) for (const block of model.blocks) {
+        block.inputs.forEach(id => inputs.add(id)); block.outputs.forEach(id => outputs.add(id));
+      }
+      const groups = new Map();
+      for (const [direction, ids] of [['Inputs', inputs], ['Outputs', outputs]]) for (const id of ids) {
+        if (!recorded.has(id)) continue;
+        const unit = scopeUnit(metadata.get(id)?.unit), key = direction + ':' + unit;
+        if (!groups.has(key)) groups.set(key, { title: direction + ` · ${unit}`, unit, variables: [], series: [] });
+        groups.get(key).variables.push(id);
+        groups.get(key).series.push({ variable: id, label: id });
+      }
+      return [...groups.values()];
+    },
+    leafScopeViews(recording, block) {
+      const outputs = [...(block.outputs || [])];
+      if (block.kind === 'signal') outputs.push(block.id.replace(/^[^:]+:/, ''));
+      return this.scopeViews(recording, {path:block.component || block.id, blocks:[
+        {kind:'inport', inputs:[], outputs:block.inputs || []},
+        {kind:'outport', inputs:outputs, outputs:[]},
+      ]});
+    },
+    scopeBands(recording, context) {
+      if (!context) return [];
+      const explicit = context.views?.['sim-scopes']?.bands;
+      if (Array.isArray(explicit)) return explicit.map(b => ({ ...b, signals: b.signals || [b.signal], label: b.label || context.id, status: b.status || 'fail' }));
+      const bands = [];
+      for (const scope of recording?.views?.scopes || []) {
+        if (!(scope.limits || []).some(l => (l.label || '').split(' ')[0] === context.id)) continue;
+        const values = scope.limits.map(l => l.value).filter(Number.isFinite), low = Math.min(...values), high = Math.max(...values);
+        const base = { signals: (scope.series || []).map(s => s.variable), unit: scope.unit, label: context.id, status: 'fail' };
+        if (context.requirement?.kind === 'min') bands.push({ ...base, max: low });
+        else { bands.push({ ...base, min: high }); if (low < 0 && values.length > 1) bands.push({ ...base, max: low }); }
+      }
+      return bands;
+    },
+    annotateScope(view, recording, context) {
+      const signals = (view.series || (view.variables || []).map(variable => ({variable}))).map(s => s.variable);
+      const bands = this.scopeBands(recording, context).filter(b => b.signals.some(s => signals.includes(s)));
+      if (!bands.length) return view;
+      const limits = [...(view.limits || [])];
+      for (const band of bands) for (const value of [band.min, band.max].filter(Number.isFinite)) {
+        const label = `${band.label}: ${band.signals.filter(s => signals.includes(s)).join(', ')}`;
+        if (!limits.some(l => l.value === value && l.unit === band.unit && l.label === label)) limits.push({value, unit: band.unit, label});
+      }
+      return { ...view, limits, bands: bands.map(b => ({ ...b, colour: `var(--${({fail:'flag',warning:'watch',pass:'pass'})[b.status] || 'flag'})`, opacity: .14 })) };
+    },
+    nodeAnnotations(model, recording, context, jobs) {
+      if (!context) return [];
+      const explicit = context.views?.['p-sim']?.nodes;
+      if (Array.isArray(explicit)) return explicit.map(n => ({id:n.id, status:n.status || context.status}));
+      const signals = new Set(this.scopeBands(recording, context).flatMap(b => b.signals));
+      const target = this.focusReq(context.id, jobs)?.path;
+      return model.blocks.filter(b => signals.has(b.id.replace(/^[^:]+:/, '')) || [...(b.inputs || []), ...(b.outputs || [])].some(s => signals.has(s))
+        || (target && b.component && (target === b.component || target.startsWith(b.component + '.'))))
+        .map(b => ({id:b.id, status:context.status}));
+    },
+    nodeText(recording, block) {
+      const path = block.component || block.id.replace(/^[^:]+:/, '');
+      const variables = recording.metadata.variables.filter(v => block.component ? v.component === path : v.id === path);
+      const lines = [block.label + ' (' + block.kind + ')', path, '', 'Inputs', ...(block.inputs || []).map(v => '  ' + v), '', 'Outputs', ...(block.outputs || []).map(v => '  ' + v), '', 'Recorded definitions'];
+      for (const variable of variables) lines.push(`${variable.id} [${variable.unit || '1'}]`, `  ${variable.expression || variable.kind + ' · ' + variable.owner}`);
+      if (!variables.length) lines.push('No expression metadata was exported for this node.');
+      return lines.join('\n');
+    },
     firstJob: "profile",
     // the page pose (core.js: x, y and the tool tip, mm, in the model's frame) from where the recording puts the Z
     // slide (with the magnification shown): the cable chains, the rope, the counterweight, the motors and the

@@ -101,7 +101,6 @@ h1, h2, h3 { font-weight: 700; letter-spacing: var(--tracking-tight); }
 .navigator, .requirements-divider { border-color: var(--border-panel); }
 .requirements-divider { background: var(--border-panel); }
 .view-heading { min-height: 46px; border-bottom-color: var(--border-control); background: var(--paper); }
-#floating-view { border: 1.5px solid var(--border-control); border-radius: 0; box-shadow: var(--shadow); }
 .floating-heading { min-height: 40px; background: var(--paper); border-bottom-color: var(--border-control); }
 :root body :is(button, select, textarea, input:not([type=range]):not([type=checkbox])) {
   border-radius: 0 !important;
@@ -114,7 +113,7 @@ h1, h2, h3 { font-weight: 700; letter-spacing: var(--tracking-tight); }
 :root body button:hover { background-color: var(--surface-hover); border-color: var(--primary); }
 :root body :is(button, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 :root body button:disabled { opacity: .5; cursor: default; }
-.header-actions button, #swap-views { border: 1px solid var(--border-control); min-width: 30px; min-height: 30px; }
+.header-actions button { border: 1px solid var(--border-control); min-width: 30px; min-height: 30px; }
 .view-heading select, .floating-heading select { border: 0; font-size: 12px; font-weight: 500; }
 .viewbar button, .ctl button { min-height: 30px; padding: 5px 10px; box-shadow: var(--shadow-sm); }
 :root .pill { border: 1px solid currentColor; border-radius: 0; background: transparent; font-family: var(--font-mono); font-weight: 500; font-size: 9.5px; letter-spacing: .025em; padding: 2px 5px; }
@@ -132,3 +131,33 @@ h1, h2, h3 { font-weight: 700; letter-spacing: var(--tracking-tight); }
 .ctl input[type=range] { accent-color: var(--primary); }
 @media (max-width: 800px) { .app-header { padding: 10px 12px; } .brand { font-size: 12px; letter-spacing: .08em; } }
 @media (prefers-reduced-motion: reduce) { :root body button { transition: none; } }
+
+/* Readable controls on lightly frosted panes. Opaque backing is local to text,
+   diagrams' nodes and input controls; broad surfaces keep the model visible. */
+:root { --pane-glass: color-mix(in srgb, var(--paper) 28%, transparent); --pane-reading: color-mix(in srgb, var(--paper) 92%, transparent); }
+.b-pane { background: var(--pane-glass); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.b-pane.is-docked { background: var(--surface); backdrop-filter: none; }
+:root .floating-heading { background: var(--pane-reading); }
+:root body .floating-heading select, :root body .view-heading select { border: 1px solid var(--border-control); background: var(--surface-raised); min-height: 28px; padding: 4px 7px; }
+:root .b-pane .pane-body, :root .b-pane .pane-body > .pane, :root .b-pane #dg, :root .b-pane #sim-diag, :root .b-pane #sim-scopes, :root .b-pane #sim-panels { background: transparent; }
+.b-pane .dg-node rect:first-of-type, .b-pane .dg-ext rect { fill: var(--paper); stroke: var(--border-control); }
+#dg-svg .dg-frame { stroke: var(--muted); }
+#dg-svg .dg-link line:not(.hit) { paint-order: stroke; filter: drop-shadow(0 1px 0 var(--paper)) drop-shadow(0 -1px 0 var(--paper)); }
+#dg-svg text { paint-order: stroke; stroke: var(--paper); stroke-width: 2px; stroke-linejoin: round; }
+#dg-svg .dg-node.faint, #dg-svg .dg-ext.faint, #dg-svg .dg-link.faint { opacity: .65; }
+#dg-svg .dg-node.unbuilt { opacity: .45; }
+.b-pane :is(.step, .item, .stat, .sw-head, .sw-req, .evidence-heading, .evidence-view dl, .evidence-view table) { background: var(--pane-reading); }
+.b-pane :is(.asm-bar, .sim-bar, .reqbar, .dg-head, .sim-reqs, .sim-foot) { background: var(--pane-reading); }
+:root .b-pane .step.sel { background: color-mix(in srgb, var(--selection) 95%, transparent); }
+:root body .pane-body [hidden] { display: none !important; }
+.glass-fallback .b-pane { background: var(--pane-reading); }
+@supports not (backdrop-filter: blur(3px)) { .b-pane { background: var(--pane-reading); } }
+
+/* Choice states follow the shared control reset so its specificity cannot hide them. */
+:root body .pane-choices button:hover,
+:root body .pane-choices button:focus-visible { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+:root body .pane-choices button:active { background: var(--accent); color: var(--on-primary); }
+
+:root body #sim-traces[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-primary); }
+:root body #sim-traces[aria-pressed="false"] { background: var(--surface); border-color: var(--border-control); color: var(--muted); }
+:root body #sim-traces:hover { box-shadow: inset 0 0 0 1px currentColor; }

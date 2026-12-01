@@ -332,6 +332,8 @@ def write_recordings(P, transfers, folder, tip_min_mm, tip_mm, keys=None, page_r
     for viewer_data.json's sim.recordings: {"jobs": [{key, label, note, file, bytes, seconds,
     ...}], "parts": {part: {file, members, bytes}}, "interval": s}. `tip_mm` is the tool tip at
     the reference pose, in the world (the frame the parts are placed in)."""
+    from .sources import write_sources
+    write_sources(page_root)
     os.makedirs(os.path.join(folder, "parts"), exist_ok=True)
     rel = os.path.relpath(folder, page_root)
     parts, files = [], {}

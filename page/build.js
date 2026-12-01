@@ -223,7 +223,7 @@
     $("asm-prev").onclick = () => { stopPlay(); goStep(stepIx - 1); };
     $("asm-next").onclick = () => { stopPlay(); goStep(stepIx + 1); };
     $("asm-play").onclick = play;
-    $("asm-exit").onclick = () => { exitBuild(); showTab("p-req"); };
+    $("asm-exit").onclick = () => { exitBuild(); P.workspace?.stopDriver(); };
     $("asm-slider").addEventListener("input", e => { stopPlay(); goStep(+e.target.value, false); });
     $("p-asm").querySelectorAll(".step").forEach(el => {
       el.addEventListener("click", () => { stopPlay(); goStep(+el.dataset.ix); });

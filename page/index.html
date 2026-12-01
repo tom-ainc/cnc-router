@@ -173,15 +173,11 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 <main id="workspace">
   <nav class="navigator" aria-label="Assembly navigation"><div class="panel-heading">Assembly <span class="eyebrow">PRODUCT TREE</span></div><div id="tree-slot"></div><details class="workspace-tools"><summary>Project tools</summary><div id="tabs" class="tabs"></div></details></nav>
   <section class="work-area" id="work-area" aria-label="Visual workspace">
-    <div class="view-heading"><span class="eyebrow">PRIMARY VIEW</span><select id="primary-view" aria-label="Primary view"></select></div>
-    <div id="primary-slot" class="view-slot"></div>
-    <section id="floating-view" aria-label="Secondary view">
-      <div class="floating-heading" id="float-handle"><span id="drag-icon" tabindex="0" role="button" aria-label="Move secondary view with arrow keys"></span><select id="secondary-view" aria-label="Secondary view"></select><button id="swap-views" type="button" title="Swap primary and secondary views" aria-label="Swap primary and secondary views"></button></div>
-      <div id="secondary-slot" class="view-slot"></div>
-    </section>
+    <div id="docked-panes" aria-label="Docked panes"></div>
+    <div id="split-edges"></div>
   </section>
   <div class="requirements-divider" aria-hidden="true"></div>
-  <aside class="requirements-panel" aria-label="Requirements"><div class="panel-heading">Requirements <span class="eyebrow">DESIGN CHECKS</span></div><div class="tally" id="tally"></div><div class="filter" id="filter"><span id="filter-t"></span><button type="button" id="filter-x">Show all</button></div><div id="requirements-slot"></div><div id="err" role="alert"></div></aside>
+  <aside class="requirements-panel" aria-label="Requirements"><div class="panel-heading">Requirements <span class="eyebrow">DESIGN CHECKS</span></div><div class="tally" id="tally"></div><div class="filter" id="filter"><span id="filter-t"></span><button type="button" id="filter-x">Show all</button></div><div id="requirements-slot" tabindex="-1"></div><details id="confirmation-reply"><summary>Confirmation reply</summary><textarea id="cf-reply" readonly aria-label="Confirmation reply"></textarea><button id="cf-copy" type="button">Copy reply</button><span id="cf-copy-status" role="status"></span></details><div id="err" role="alert"></div></aside>
   <div id="view-storage" hidden>
   <section class="stage" aria-label="3D model">
     <div id="view">
@@ -192,6 +188,7 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
       </div>
       <div class="focus-note" id="note"></div>
     </div>
+    <div id="sim-motion" class="sim-motion viewer-simulation-footer" aria-label="Simulation display controls"></div>
     <div class="ctl" id="ctl">
       <div class="btns" id="ctl-btns"></div>
     </div>
@@ -206,6 +203,10 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
   </div>
   </div>
 </main>
+<script src="pane-state.js"></script>
+<script src="diagram-canvas.js"></script>
+<script src="pane-glass.js"></script>
+<script src="scope-cards.js"></script>
 <script src="workspace.js"></script>
 <script src="core.js"></script>
 </body>

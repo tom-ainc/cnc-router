@@ -56,10 +56,28 @@ test('the tab lists the jobs and claims the simulation requirements', () => {
   for (const j of R.jobs) assert.match(el('p-sim').innerHTML, new RegExp(`value="${j.key}"`));
   assert.ok(comp.claimsReq('R69') && comp.claimsReq('R79'));
   assert.ok(!comp.claimsReq('R1'));
+  assert.ok(!comp.claimsReq('R80'), 'model checks do not open unrelated job playback');
+  assert.match(el('p-sim').innerHTML, /id="sim-diag"/);
+  assert.doesNotMatch(el('p-sim').innerHTML, /id="sim-motion"|id="sim-reqs"/);
+  assert.ok(el('p-sim').innerHTML.indexOf('id="sim-diag"') < el('p-sim').innerHTML.indexOf('class="sim-bar"'));
+  assert.match(fs.readFileSync('page/index.html', 'utf8'), /id="sim-motion" class="sim-motion viewer-simulation-footer"/);
+  comp.focusChecks('R80');
+  assert.match(el('sim-trust').innerHTML, /Drive frequencies/);
+  assert.doesNotMatch(el('sim-trust').innerHTML, /Energy drift/);
 });
 
 // a job's recording as cinema_js reads it (gzipped JSON)
 const recordingOf = (j) => JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync('page/' + j.file)));
+// The pinned Golf release exports numeric arrays as raw, constant, or delta blocks.
+const numbers = (data) => Array.isArray(data) ? data : data.blocks.flatMap(block => {
+  if (Array.isArray(block)) return block;
+  if ('count' in block) return Array(block.count).fill(block.value);
+  let value = block.first;
+  return [Number(`${value}e${block.exponent}`), ...block.deltas.map(delta => {
+    value += delta;
+    return Number(`${value}e${block.exponent}`);
+  })];
+});
 
 test('the recordings name the shared part files by transfer_url and carry the 3D and scope views', () => {
   const files = new Set(Object.values(R.parts).map(p => p.file));
@@ -90,7 +108,7 @@ test('the recordings name the shared part files by transfer_url and carry the 3D
     assert.deepEqual(pos.series.filter(s => s.style === 'dashed').map(s => s.variable), ['ref.px', 'ref.py', 'ref.pz']);
     // full-rate windows: the recording lists them, and the index has the same ones
     assert.equal(rec.recording.full_rate_windows.length, j.windows.length);
-    assert.ok(j.windows.length > 0 && rec.recording.full_rate_times.length > 0);
+    assert.ok(j.windows.length > 0 && numbers(rec.recording.full_rate_times).length > 0);
   }
 });
 
@@ -98,7 +116,7 @@ test('the page pose from the Z slide equals the recorded tool tip (reference + s
   const S = load(['page/sim-page.js']).window.SIMPAGE;
   const j = R.jobs.find(q => q.key === 'pfail'), rec = recordingOf(j);
   // each series' interval values (`last`), over its segments (one segment each here)
-  const col = Object.fromEntries(rec.recording.series.map(s => [s.id, { last: s.segments.flatMap(g => g.last) }]));
+  const col = Object.fromEntries(rec.recording.series.map(s => [s.id, { last: s.segments.flatMap(g => numbers(g.last)) }]));
   assert.ok(rec.recording.series.every(s => s.segments.length === 1 && s.segments[0].start === 0));
   const chain = ['gantry', 'y_carriage', 'z_slide'].map(p => rec.bodies.find(b => b.part === p));
   for (const k of [0, 300, 910, 1200, col['tip.x'].last.length - 1]) {
@@ -107,5 +125,72 @@ test('the page pose from the Z slide equals the recorded tool tip (reference + s
     const q = S.pose({ recording: rec, poses: new Map([['z_slide', { position_mm: d }]]) });
     const tip = ['tip.x', 'tip.y', 'tip.z'].map(v => col[v].last[k] * 1000);
     assert.ok(Math.abs(q.x - tip[0]) < 0.01 && Math.abs(q.y - tip[1]) < 0.01 && Math.abs(q.tip - tip[2]) < 0.01, `${k}: ${[q.x, q.y, q.tip]} vs ${tip}`);
+  }
+});
+
+test('default scopes follow the open plant boundary and exclude unrecorded variables', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const recording = {recording:{series:[{id:'command'}, {id:'position'}, {id:'internal'}]},metadata:{variables:[{id:'command',unit:'m'},{id:'position',unit:'m'},{id:'internal',unit:'A'}],components:[{path:'axis',ports:[]}]}};
+  const model = {path:'axis',blocks:[{kind:'inport',inputs:[],outputs:['command','unrecorded']},{kind:'outport',inputs:['position'],outputs:[]},{kind:'signal',inputs:['internal'],outputs:[]}]};
+  const scopes = S.scopeViews(recording,model);
+  assert.deepEqual(JSON.parse(JSON.stringify(scopes.map(s=>[s.title,s.series.map(q=>q.variable)]))), [['Inputs · m',['command']],['Outputs · m',['position']]]);
+  const empty = S.scopeViews(recording,{path:'empty',blocks:[]}); assert.equal(empty.length,0);
+});
+
+test('leaf definitions include real recorded expressions and exported implementation files', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const rec = recordingOf(R.jobs.find(j=>j.key==='profile'));
+  const text = S.nodeText(rec, {id:'cut',component:'cut',kind:'Cutting',label:'Cutting',inputs:['ref.vx'],outputs:['cut.Fx']});
+  assert.match(text, /cut.Fx/); assert.match(text, /cut.F \* ref.ux/);
+  const sources = JSON.parse(fs.readFileSync('page/sim-sources.json'));
+  assert.match(sources.files[sources.components.Cutting.file], /class Cutting/);
+  assert.match(sources.files[sources.components.Reference.file], /class Reference/);
+  assert.ok(sources.components.Reference.dependencies.includes('cnc/sim/planner.py'));
+  assert.match(sources.files['cnc/sim/planner.py'], /def pieces/);
+});
+
+test('IO scopes share one plot per direction and unit type, with one trace per signal', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const variables = [{id:'x',unit:'m'},{id:'y',unit:'mm'},{id:'z',unit:'cm'},{id:'velocity',unit:'m/s'},{id:'position',unit:'m'}];
+  const recording = {recording:{series:variables},metadata:{variables,components:[]}};
+  const model = {path:'plant',blocks:[{kind:'inport',outputs:['x','y','z','x','velocity'],inputs:[]},{kind:'outport',inputs:['position','y'],outputs:[]}]};
+  const views = JSON.parse(JSON.stringify(S.scopeViews(recording,model)));
+  assert.equal(views.length,3);
+  assert.deepEqual(views.map(v=>[v.title,v.series.map(s=>s.variable)]), [['Inputs · m',['x','y','z']],['Inputs · m/s',['velocity']],['Outputs · m',['position','y']]]);
+  for(const view of views) assert.deepEqual(view.variables,view.series.map(s=>s.variable));
+});
+
+test('requirement annotations restrict bands to tested signals and support explicit warning bands', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const rec = {views:{scopes:[{unit:'µm',series:[{variable:'error'}],limits:[{value:-100,label:'R69 lower'},{value:100,label:'R69 upper'}]}]}};
+  const context = {id:'R69',status:'fail',requirement:{kind:'max'},views:{}};
+  const view = {unit:'m',series:[{variable:'error'}]};
+  const decorated = S.annotateScope(view,rec,context);
+  assert.equal(decorated.bands.length,2);
+  assert.equal(decorated.bands[0].min,100); assert.equal(decorated.bands[1].max,-100);
+  assert.equal(decorated.bands[0].unit,'µm'); assert.equal(view.bands,undefined);
+  const other = {series:[{variable:'speed'}]};
+  assert.equal(S.annotateScope(other,rec,context),other);
+  assert.equal(S.annotateScope(view,rec,null),view);
+  context.views['sim-scopes']={bands:[{signal:'error',min:80,max:100,unit:'µm',status:'warning'}]};
+  assert.equal(S.annotateScope(view,rec,context).bands[0].colour,'var(--watch)');
+  const model={blocks:[{id:'signal:error',inputs:[],outputs:[]},{id:'other',outputs:['speed']}]};
+  assert.equal(S.nodeAnnotations(model,rec,context,[])[0].id,'signal:error');
+  assert.equal(S.nodeAnnotations(model,rec,null,[]).length,0);
+});
+
+test('leaf scopes include component IO and a signal leaf’s own output', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const variables = [{id:'command',unit:'m'}, {id:'position',unit:'m'}];
+  const recording = {recording:{series:variables},metadata:{variables,components:[]}};
+  for (const leaf of [
+    {id:'component:plant',component:'plant',inputs:['command'],outputs:['position']},
+    {id:'signal:position',kind:'signal',inputs:['command'],outputs:[]},
+  ]) {
+    const views = S.leafScopeViews(recording,leaf);
+    assert.equal(views[0].title,'Inputs · m');
+    assert.equal(views[0].series[0].variable,'command');
+    assert.equal(views[1].title,'Outputs · m');
+    assert.equal(views[1].series[0].variable,'position');
   }
 });
