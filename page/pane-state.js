@@ -28,6 +28,31 @@
   class PaneLayout {
     constructor() { this.next = 1; this.reset(); }
     reset() { this.maximizedId = null; this.panes = [{ id: 'pane-' + this.next++, type: 'model-view', key: 'main-model', mode: 'docked', column: 0 }]; this.history = [this.panes[0].id]; }
+    snapshot() {
+      return {
+        panes: this.panes.map(p => ({ type: p.type, mode: p.mode, column: p.column, main: p.key === 'main-model' })),
+        selected: this.panes.indexOf(this.selected),
+        maximized: this.panes.findIndex(p => p.id === this.maximizedId),
+      };
+    }
+    restore(state, allowed) {
+      if (!state || !Array.isArray(state.panes) || state.panes.length > 32) return false;
+      const valid = state.panes.filter(p => p && allowed.has(p.type));
+      if (state.panes.length && !valid.length) return false;
+      this.panes = []; this.history = []; this.maximizedId = null;
+      const restored = new Map();
+      for (const entry of valid) {
+        if (!this.available(entry.type)) continue;
+        const pane = this.add(entry.type, entry.mode === 'floating' ? 'floating' : 'docked');
+        if (entry.main && entry.type === 'model-view' && !this.panes.some(p => p !== pane && p.key === 'main-model')) pane.key = 'main-model';
+        if (pane.mode === 'docked' && [0, 1].includes(entry.column)
+            && this.docked.filter(p => p !== pane && p.column === entry.column).length < 2) pane.column = entry.column;
+        restored.set(state.panes.indexOf(entry), pane);
+      }
+      this.select(restored.get(state.selected) || this.panes[0]);
+      this.maximizedId = restored.get(state.maximized)?.id || null;
+      return true;
+    }
     get slots() { return this.panes; }
     get docked() { return this.panes.filter(p => p.mode === 'docked'); }
     get selected() { return this.panes.find(p => p.id === this.history.at(-1)); }

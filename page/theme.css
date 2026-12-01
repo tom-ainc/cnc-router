@@ -161,3 +161,40 @@ h1, h2, h3 { font-weight: 700; letter-spacing: var(--tracking-tight); }
 :root body #sim-traces[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-primary); }
 :root body #sim-traces[aria-pressed="false"] { background: var(--surface); border-color: var(--border-control); color: var(--muted); }
 :root body #sim-traces:hover { box-shadow: inset 0 0 0 1px currentColor; }
+
+/* Requirements use restrained chart fills, with darker status marks on light paper. */
+.requirements-panel {
+  --req-pass: #246653;
+  --req-watch: #805d25;
+  --req-fail: #a03d45;
+  --req-neutral: #68717b;
+  --req-pass-fill: #79a997;
+  --req-watch-fill: #c6aa72;
+  --req-fail-fill: #c77e84;
+  --req-neutral-fill: #a3abb3;
+}
+:root[data-theme="dark"] .requirements-panel {
+  --req-pass: var(--pass); --req-watch: var(--watch); --req-fail: var(--flag); --req-neutral: var(--muted);
+  --req-pass-fill: #51957e; --req-watch-fill: #b39755; --req-fail-fill: #b66b73; --req-neutral-fill: #707b89;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .requirements-panel {
+    --req-pass: var(--pass); --req-watch: var(--watch); --req-fail: var(--flag); --req-neutral: var(--muted);
+    --req-pass-fill: #51957e; --req-watch-fill: #b39755; --req-fail-fill: #b66b73; --req-neutral-fill: #707b89;
+  }
+}
+.requirements-panel .status-chart .pass, .requirements-panel .status-dot.pass { background: var(--req-pass-fill); }
+.requirements-panel .status-chart .open, .requirements-panel .status-dot.open { background: var(--req-watch-fill); }
+.requirements-panel .status-chart .fail, .requirements-panel .status-dot.fail { background: var(--req-fail-fill); }
+.requirements-panel .status-chart .neutral, .requirements-panel .status-dot.neutral { background: var(--req-neutral-fill); }
+.requirements-panel :is(.req-status, .pill).pass { color: var(--req-pass); }
+.requirements-panel :is(.req-status, .pill).open { color: var(--req-watch); }
+.requirements-panel :is(.req-status, .pill).fail { color: var(--req-fail); }
+.requirements-panel :is(.req-status, .pill).neutral { color: var(--req-neutral); }
+:root body .requirements-panel :is(.req-actions button, .req-interface, .req-node) {
+  background: var(--surface-raised); color: var(--ink); border-color: var(--border-panel);
+}
+:root body .requirements-panel :is(.req-actions button, .req-interface, .req-node):hover {
+  background: var(--selection); border-color: var(--primary);
+}
+.requirements-panel :is(.req-actions button, .req-interface, .req-node) > [aria-hidden] { color: var(--primary); }

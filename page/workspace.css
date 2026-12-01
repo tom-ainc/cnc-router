@@ -208,3 +208,53 @@ body { overflow: hidden; }
 .evidence-view th:nth-child(2) { width:90px; }
 .evidence-view th:nth-child(3) { width:64px; }
 .evidence-view td { vertical-align:top; }
+
+/* One scroll owner for list restoration and both sticky headers. */
+#requirements-slot { overflow: auto; }
+#requirements-slot > #p-req { overflow: visible; min-height: 100%; }
+.requirements-panel > .panel-heading, .requirements-panel > .tally,
+.requirements-panel > .filter { display: none; }
+.req-summary { padding: 14px; border-bottom: 1px solid var(--line); }
+.summary-heading { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 10px; }
+.status-chart { display: flex; height: 14px; gap: 2px; overflow: hidden; border-radius: 3px; }
+.status-chart span { min-width: 2px; }
+.status-chart .pass, .status-dot.pass { background: var(--pass); }
+.status-chart .fail, .status-dot.fail { background: var(--flag); }
+.status-chart .open, .status-dot.open { background: var(--watch); }
+.status-chart .neutral, .status-dot.neutral { background: var(--muted); }
+.status-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-top: 10px; font-size: 11px; }
+.status-legend > span { display: flex; align-items: center; gap: 5px; }
+.status-legend b { margin-left: auto; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.req-summary p { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
+.req-sticky { position: sticky; top: 0; z-index: 3; background: var(--panel); }
+.req-sticky .reqbar { position: static; }
+.req-showing { padding: 8px 14px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.req-showing button { margin-left: 8px; color: var(--accent); cursor: pointer; }
+#requirements-slot .req-compact { grid-template-columns: 14px 32px minmax(0, 1fr); align-items: center; gap: 6px; padding: 7px 12px; }
+#requirements-slot .req-compact .txt { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#requirements-slot .req-compact .id { font-size: 10px; padding: 0; }
+.req-status { font-weight: 700; text-align: center; font-size: 14px; }
+.req-status.pass { color: var(--pass); }
+.req-status.fail { color: var(--flag); }
+.req-status.open { color: var(--watch); }
+.req-status.neutral { color: var(--muted); }
+.req-pagination { display: flex; gap: 6px; margin-left: auto; }
+.req-breadcrumb { flex-wrap: nowrap; font-weight: 600; }
+.req-breadcrumb button { text-decoration: none; }
+.req-pagination button { padding: 4px 8px; border: 1px solid var(--line); }
+.req-pagination button:disabled { opacity: .35; cursor: default; }
+.req-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.req-actions button, .req-interface, .req-node { display: inline-flex; align-items: center; gap: 6px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); color: var(--accent); padding: 6px 8px; font-size: 12px; border-radius: 4px; cursor: pointer; text-align: left; }
+.req-interface { display: flex; width: 100%; margin-bottom: 6px; }
+.req-actions button:hover, .req-interface:hover, .req-node:hover { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+@media (max-width: 1100px) { .requirements-panel { height: 75vh; min-height: 400px; } }
+
+/* Acceptance decisions precede their result; assumptions precede computation. */
+.req-acceptance { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0; }
+.req-acceptance .requirement-confirm { margin: 0; padding: 0; border: 0; }
+.requirement-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.requirement-confirm .req-actions { margin: 0; }
+.requirement-confirm label { flex-basis: 100%; }
+.showing-requirement .req .req-acceptance .meta { margin: 0; }
+.confirm-subject { font-size: 12px; }

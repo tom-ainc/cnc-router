@@ -20,6 +20,7 @@
     const { $ } = P, layout = new PaneLayout(), resources = new Map(), shells = new Map();
     const area = $('work-area'), storage = $('view-storage'), glass = new Map();
     let glassFrame = 0, activeDriver = null, z = 30;
+    let restoringUrl = true, urlPending = false;
     const views = new Map([['model-view', '3D viewer'], ['dg', 'System block diagram'], ['stats', 'Design overview'], ['p-if', 'Interfaces'], ['validation-evidence', 'Evidence']]);
     for (const c of P.comps) if (c.pane && c.id !== 'confirm') views.set(c.pane, c.tab);
     if ($('sim-scopes')) views.set('sim-scopes', 'Scopes');
@@ -196,12 +197,12 @@
       });
       updateFocus();
       if (activeDriver && !layout.slots.some(s => driverOf(s.type) === activeDriver)) { P.activateTab('p-req'); activeDriver = null; }
-      updateSelectors(); scheduleGlass();
+      updateSelectors(); scheduleGlass(); syncUrl();
     }
     function updateFocus() {
       for (const p of layout.panes) shells.get(p.id)?.element.classList.toggle('is-focused', p === layout.selected);
     }
-    function selectPane(pane) { layout.select(pane); updateFocus(); }
+    function selectPane(pane) { layout.select(pane); updateFocus(); syncUrl(); }
     function choose(slot, type) { layout.choose(slot, type); layout.select(slot); activate(type); render(); }
     function open(type, options = {}) {
       if (type === 'p-req' || type === 'p-conf') {
@@ -311,9 +312,54 @@
       P.emit('theme', theme); scheduleGlass();
       $('theme-toggle').setAttribute('aria-pressed', theme === 'dark'); $('theme-toggle').setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`);
     }
-    P.workspace = { open, popOut, loadRequirement, stopDriver() { P.activateTab('p-req'); activeDriver = null; render(); }, activate(type) { activate(type); render(); }, layout, resources, glass, ensureMainViewer() { ensureMainViewer(); render(); }, refreshGlass: scheduleGlass };
+    // Coalesce nested pane/requirement updates; never write intermediate layouts.
+    function syncUrl() {
+      if (restoringUrl || urlPending) return;
+      urlPending = true;
+      queueMicrotask(() => {
+        urlPending = false;
+        if (restoringUrl) return;
+        const url = new URL(window.location.href);
+        url.searchParams.set('panes', JSON.stringify({ ...layout.snapshot(), driver: activeDriver }));
+        if (P.selReq) url.searchParams.set('req', P.selReq);
+        else url.searchParams.delete('req');
+        if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+      });
+    }
+    function restoreUrl() {
+      restoringUrl = true;
+      try {
+        const params = new URL(window.location.href).searchParams;
+        const id = params.get('req');
+        const requirement = P.reqs.find(r => r.id === id);
+        let state;
+        try { state = JSON.parse(params.get('panes')); } catch { /* Ignore malformed URLs. */ }
+        // Populate evidence and driver views before restoring the exact pane arrangement.
+        if (requirement) P.selectReq(id, false);
+        else if (P.selReq) P.selectReq(null, false, false);
+        for (const name of ['probe', 'inputs', 'outputs']) {
+          const type = 'scope-' + name;
+          if (Array.isArray(state?.panes) && state.panes.some(p => p?.type === type) && $(type)) {
+            views.set(type, name + ' scopes');
+            resources.set(type, { element: $(type), returnTo: $('sim-scopes') });
+          }
+        }
+        const allowed = new Set([...views.keys(), 'empty']);
+        if (layout.restore(state, allowed)) {
+          if (state.driver && layout.panes.some(p => driverOf(p.type) === state.driver)) {
+            P.activateTab(state.driver); activeDriver = state.driver;
+          } else { P.activateTab('p-req'); activeDriver = null; }
+          // Drivers can clear selection during activation. Restore without applying defaults.
+          if (requirement) P.selectReq(id, false, false);
+          render();
+        }
+      } finally { restoringUrl = false; }
+      syncUrl();
+    }
+    P.workspace = { syncUrl, restoreUrl, open, popOut, loadRequirement, stopDriver() { P.activateTab('p-req'); activeDriver = null; render(); }, activate(type) { activate(type); render(); }, layout, resources, glass, ensureMainViewer() { ensureMainViewer(); render(); }, refreshGlass: scheduleGlass };
     $('theme-toggle').onclick = () => { const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; P.store.set('workspace-theme', theme); applyTheme(theme); };
     $('layout-reset').onclick = () => { layout.reset(); render(); };
+    window.addEventListener('popstate', restoreUrl);
     window.addEventListener('resize', () => { for (const shell of shells.values()) clamp(shell); scheduleGlass(); });
     window.addEventListener('scroll', scheduleGlass, { passive: true });
     new ResizeObserver(scheduleGlass).observe(area);
