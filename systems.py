@@ -19,7 +19,7 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 
 SOURCES = ("stated", "implied", "assumed")
-METHODS = ("measure", "calculate", "simulate", "inspect", "outside")
+METHODS = ("geometry", "measure", "calculate", "simulate", "inspect", "outside")
 LIMITS = ("max", "min", "equal", None)
 TASKS = ("new_design", "change_review", "optimization", "problem_solving", "other")
 MODELS = ("nodes", "requirements", "assumptions", "interfaces", "blocks")

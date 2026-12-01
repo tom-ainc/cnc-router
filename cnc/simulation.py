@@ -1,13 +1,12 @@
-"""The machine's dynamic model: its parameters, drawn from the design (router.py's globals), and a run of every job.
+"""Design-derived parameters and authoritative Golf dynamics results.
 
-The model itself is page/sim.js: one implementation, run live in the page and here under Node, so the requirements are
-checked on exactly the model the page shows. Parameters not set by the design are assumptions, each named below.
-
-Golf CCD observes the actual axis states through the same block in headless runs and live page runs.
-The CAD comes from cnc.parts.items. Electrical, flexible-drive and spindle dynamics stay in sim.js;
-Golf currently lacks the force-input API needed to replace those mechanical integrators.
+The JS plant remains a parity fixture. Requirement checks and viewer recordings use
+cnc.sim.machine; geometric clearance sweeps remain independent evidence.
 """
-import hashlib, json, math, os, subprocess, tempfile
+import hashlib, json, math, os
+from pathlib import Path
+import importlib.metadata
+import time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the project folder
 SIM_JS = os.path.join(HERE, "page", "sim.js")
@@ -131,27 +130,21 @@ def params(g):
 
 
 def run(P):
-    """Every job through the shared JS plant and native Golf CCD observer."""
-    from cnc.plant_ccd import design_bodies
-    from cnc.ccd_service import serve
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump(P, f)
-        path = f.name
-    try:
-        bodies, reference = design_bodies()
-        with serve(bodies, reference) as url:
-            env = dict(os.environ, ROUTER_CCD_URL=url + "/api/ccd")
-            out = subprocess.run(["node", SIM_JS, path], capture_output=True, text=True,
-                                 timeout=3600, env=env)
-    finally:
-        os.unlink(path)
-    if out.returncode:
-        raise RuntimeError(out.stderr[-2000:])
-    return json.loads(out.stdout)
+    """Every qualification job and solver verification through the native Golf model."""
+    from cnc.sim.run import run_all
+    from cnc.sim.verify_machine import verify
+    result = run_all(P, processes=4)
+    start = time.perf_counter()
+    result["_verify"] = verify(P, processes=4)
+    result["_ms_verify"] = (time.perf_counter() - start) * 1000
+    return result
 
 
 def digest(P):
-    """A short fingerprint of the parameters and of the model's code, so a sensitivity sweep can tell whether it is stale."""
-    h = hashlib.sha1(json.dumps(P, sort_keys=True).encode())
-    h.update(open(SIM_JS, "rb").read())
-    return h.hexdigest()[:12]
+    """Invalidate evidence when parameters, native package, or Python model changes."""
+    h = hashlib.sha256(json.dumps(P, sort_keys=True).encode())
+    h.update(importlib.metadata.version("design-once").encode())
+    for path in sorted((Path(HERE) / "cnc/sim").glob("*.py")):
+        h.update(path.name.encode())
+        h.update(path.read_bytes())
+    return h.hexdigest()[:16]

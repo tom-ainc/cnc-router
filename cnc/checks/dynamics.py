@@ -1,25 +1,37 @@
-"""R69-R84: the time-domain simulation (simulation.py runs page/sim.js under Node) and its verification.
-Writes sim_params.json."""
+"""Golf dynamics qualification, analytical modal screening, and solver verification."""
 import json
 from se import assume
 from cnc import simulation as SIM
 from cnc.params import BLK_L, COL_W, PSU_W, ROPE_MBL, SP_OFF, SUPPLY_A, X_BED, X_TRAVEL, YCH, Y_RAIL, Y_WORK
 from cnc.system.requirements import require
 from cnc.design import namespace
+from cnc.sim import planner, qualification
+import se as _se
+
+# Every check in this module defaults to dynamic evidence, with explicit exceptions below.
+_require = require
+def require(*args, **kwargs):
+    kwargs.setdefault("method", "simulate")
+    return _require(*args, **kwargs)
 
 SIM_P = SIM.params(namespace())
 for _txt, _why in SIM.ASSUMED:
     assume(_txt, why=_why)
 SIM_R = SIM.run(SIM_P)
-SIM_JOBS = [k for k in SIM_R if not k.startswith("_")]
+SIM_JOBS = qualification.current_jobs(SIM_R)
 SIM_RUN = [k for k in SIM_JOBS if not k.startswith("pfail")]          # normal running; the rest are power failures
-SIM_LABEL = {"rapids": "rapids", "profile": "profile cut", "pocket": "raster pocket", "toolchange": "tool change",
-             "pfail": "power failure", "pfail_drop": "power failure, drivers drop out at once"}
-ev_sim = {"tool": "time-domain simulation (page/sim.js, 0.1 ms steps): planner, closed-loop drivers on the published pull-out curve, "
-                  "belt/screw/rack springs, carriages, counterweight rope, column bending modes, 60 V buses, VFD and spindle",
-          "leaves_out": "stiffness and damping are catalogue estimates (see the assumptions); no gantry yaw; cutting force from power only"}
+SIM_LABEL = {k: v["label"] for k, v in planner.jobs(SIM_P).items()}
+ev_sim = {"tool": "Golf native dynamics (cnc.sim.machine, 0.1 ms nominal / 0.05 ms stored-energy failure): closed-loop axes, flexible drives, counterweight, column bending, buses and spindle",
+          "leaves_out": "no coupled CAD contact response, gantry yaw, rail-beam/spoilboard/torsional modes or spindle phase-current model; cutting loads and stiffness/damping are estimates"}
+for _case in qualification.cases(SIM_P, SIM_R):
+    _id = _case["id"]
+    _existing = _se._m().requirements[_id]
+    _g = SIM_R[_case["job"]]["golf"]
+    _ev = dict(ev_sim, model_digest=_g["model_digest"], parameter_digest=_g["parameter_digest"], job=_case["job"], complete=True)
+    require(_id, _existing.text, _case["value"], _case["op"], _case["limit"], _case["unit"],
+            case=_case["case"], evidence=_ev, depends=["sim"])
 CONTOUR_MAX = 100.0                      # um: wood parts hold +-0.1 mm
-for _j in ("profile", "pocket"):
+for _j in qualification.CURRENT_CUTS:
     _r = SIM_R[_j]
     require("R69", "While cutting, the tool tip shall stay within 0.1 mm of the programmed path (servo lag, drive springs and column bending)",
             _r["contour"], "<=", CONTOUR_MAX, "um", case=f"{SIM_LABEL[_j]}, worst at {_r['contour_at']:.1f} s", evidence=ev_sim, of=["GAN", "YC", "ZA"])
@@ -41,7 +53,7 @@ for _j in SIM_JOBS:
     if _j in SIM_RUN:
         require("R76", "The counterweight rope shall never go slack: least tension at least half its static tension, in every job",
                 SIM_R[_j]["rope_min"] / SIM_P["axes"]["Y"]["cw"]["T0"] * 100, ">=", 50, "%", case=SIM_LABEL[_j], evidence=ev_sim, of=["GAN", "YC"])
-for _j in ("profile", "pocket"):
+for _j in qualification.CURRENT_CUTS:
     require("R74", "While cutting, the spindle shall hold within 10 % of its set speed (VFD power cap against the cut)",
             SIM_R[_j]["droop"] * 100, "<=", 10, "%", case=SIM_LABEL[_j], evidence=ev_sim, of=["SP", "ELEC"])
 _modes = SIM_R["rapids"]["modes"]
@@ -49,7 +61,7 @@ for _m, _f in _modes.items():
     if _m == "counterweight rope":
         continue                         # outside the position loop; R76 checks it
     require("R75", "Each drive and column mode shall be at least 2.5 x the drivers' 20 Hz position-loop bandwidth, so the loop does not excite it",
-            _f / SIM.SERVO_BW, ">=", 2.5, "", case=f"{_m}: {_f:.0f} Hz", evidence=ev_sim, of=["GAN", "YC", "ZA"])
+            _f / SIM.SERVO_BW, ">=", 2.5, "", case=f"{_m}: {_f:.0f} Hz", method="calculate", evidence={"tool": "analytical lumped mass/stiffness modal frequencies", "leaves_out": "not an extracted frequency response; omits gantry yaw, rail-beam, spoilboard and torsion modes"}, of=["GAN", "YC", "ZA"])
 # ---- total power failure at rapid, in -y, -z and +x: how far past its normal stop each axis runs, against what it can run
 # X: the X blocks have 53 mm of rail beyond the travel; Y: the Y rails end where the travel does; Z: the jobs clear the sheet by 10 mm
 _blk_x = (X_TRAVEL[0] - SP_OFF - COL_W / 2 - 45 - BLK_L / 2) - X_BED[0]
@@ -75,7 +87,7 @@ print("simulation", {j: {k: SIM_R[j][k] for k in ("contour", "vbus", "mains_1s",
 print("power failure", {j: SIM_R[j]["fail"] for j in ("pfail", "pfail_drop")}, OVERRUN_OK)
 # ---- the model checked against answers known without it (sim.js verify()): it is the model that the results above rest on
 SIM_V = SIM_R["_verify"]
-ev_v = {"tool": "page/sim.js verify(): lossless free vibration, steady-speed force balance, idle start, half time step",
+ev_v = {"tool": "cnc.sim.verify_machine: lossless free vibration, steady-speed force balance, idle start, half time step",
         "leaves_out": "it checks the model is solved right, not that its parameters are right; see sensitivity.py for those"}
 for _a, _q in SIM_V["drive"].items():
     require("R80", "Each drive's simulated natural frequency shall match the two-mass formula sqrt(k (1/m + 1/J G^2)) / 2 pi within 1 %",
@@ -87,7 +99,7 @@ for _a, _q in SIM_V["steady"].items():
             _q["err"], "<=", 1.0, "%", case=f"{_a}: {_q['got']:.3f} against {_q['want']:.3f} N m", evidence=ev_v, of=["GAN", "YC", "ZA"])
 require("R83", "Left alone where it starts, the simulated tool tip shall move no more than 0.1 um (the model starts in equilibrium)",
         SIM_V["rest"]["worst_um"], "<=", 0.1, "um", case=f"static sag under its own weight {SIM_V['rest']['sag_um']:.2f} um", evidence=ev_v, of=["P"])
-for _k, _q in SIM_V["conv"].items():
+for _k, _q in {**SIM_V["conv"], **SIM_V.get("conv_pfail", {})}.items():
     require("R84", "Halving the solver's time step shall change no simulated result by more than 2 %",
             _q["change"], "<=", 2.0, "%", case=f"{_k}: {_q['dt']:.4g} to {_q['half']:.4g}", evidence=ev_v, of=["P"])
 json.dump(SIM_P, open("sim_params.json", "w"))

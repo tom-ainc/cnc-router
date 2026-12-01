@@ -372,6 +372,8 @@ def _dynamics_stubs(results_, P):
     calls = []
     se = types.ModuleType("se")
     se.assume = lambda *a, **k: None
+    registry = {r['id']: types.SimpleNamespace(text=r['text']) for r in json.loads((ROOT / 'page/systems.json').read_text())['requirements']}
+    se._m = lambda: types.SimpleNamespace(requirements=registry)
     req = types.ModuleType("cnc.system.requirements")
     req.require = lambda id, text, value, op, limit, unit="", **k: calls.append(
         {"id": id, "case": k.get("case"), "value": value, "op": op, "limit": limit})
@@ -405,12 +407,12 @@ class DynamicsReadsGolf(unittest.TestCase):
     def test_unchanged_consumer(self):
         r = results()
         fx = json.loads(FIXTURE.read_text())
-        R = {k: r["js"][k] for k in JOBS}
+        R = {k: v for k, v in r["js"].items() if not k.startswith("_")}
         R.update({"_ms": r["js"]["_ms"], "_verify": fx["_verify"], "_ms_verify": 0})
         with _dynamics_stubs(R, r["P"]) as calls:
             import cnc.checks.dynamics  # noqa: F401
         from cnc.sim import checks
-        c = checks.checks(r["P"], {k: r["js"][k] for k in JOBS})
+        c = checks.checks(r["P"], {k: v for k, v in r["js"].items() if not k.startswith("_")})
         by = {}
         for q in calls:
             by.setdefault(q["id"], []).append(q)

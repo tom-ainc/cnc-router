@@ -294,7 +294,7 @@ def timing(P, repeats=3, key="rapids"):
 
 # page/sim.js's convergence() jobs (what R84 reads), and pfail (D-23: the frozen command, the
 # drivers' trips on their buses), reported beside them in `conv_pfail`.
-CONV_JOBS = ("rapids", "pocket", "pfail_drop")
+CONV_JOBS = ("rapids", "pocket", "pfail_drop", "full_slot", "three_phase")
 CONV_EXTRA = ("pfail",)
 
 
@@ -414,6 +414,9 @@ def conv_measures(r):
     f = r["fail"]
     out = {"contour": r["contour"], "util": None if f else max(r["util"].values()) * 100, "vbus": r["vbus"],
            "rope_min": r["rope_min"]}
+    if "driver_peak" in r:
+        out.update({f"driver_peak_{k}": v for k, v in r["driver_peak"].items()})
+        out.update(rope_max=r["rope_max"], mains_10s=r["mains_10s"], shaft_capacity=r["shaft_capacity"])
     stop = {}
     if f:
         for i, A in enumerate(AXES):
@@ -441,7 +444,7 @@ def convergence(P, jobs=CONV_JOBS + CONV_EXTRA, processes=None):
 
     from . import run as run_mod
     dt = P["dt"]
-    work = [(P, key, {"timestep": dt * f, "method": method}) for key in jobs for f, method in CONV_STEPS.values()]
+    work = [(P, key, {"timestep": machine.job_timestep(P, key) * f, "method": method}) for key in jobs for f, method in CONV_STEPS.values()]
     t0 = time.perf_counter()
     n = processes or min(len(work), os.cpu_count() or 1)
     with ProcessPoolExecutor(max_workers=n) as pool:

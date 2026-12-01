@@ -137,3 +137,40 @@ Components can consume `Page.validationContext`, the `validation` event, or an
 `applyValidation(context)` hook. The vendored Cinema scope renderer has a local
 optional `decorate(view)` hook and unit-aware `bands` rendering; preserve these
 extensions when updating Cinema.
+
+
+## Requirement verification
+
+`cnc/simulation.py` runs the native Golf plant and its solver checks. The JS plant
+is a parity reference, not requirement evidence. Recording generation checks its
+numerical results against the requirement run and refuses mismatched publication.
+`uv run python sensitivity.py` uses the same native model and invalidates old JS
+sweeps using a Python-source, package-version and parameter digest.
+
+R17–R19, R25, R26, R33 and R35 now require dynamic cases as well as independent
+analytical sizing checks. Limits remain 1.5× torque margin, 12 A continuous mains
+load, the power for an 18 mm slot at 6 m/min, 350 W peak driver demand, and 5× rope
+strength. `full_slot` tests the specified single-pass cut; `three_phase` tests
+25 mm width/depth at 10 m/min and 12,000 rpm with the future 9 kW spindle envelope.
+The latter is mechanical sizing evidence only, excluded from installed-circuit
+checks. Its assumed feed-force factor is 1 (the original tangential-force sizing
+case); the ordinary cutting model uses 0.6. Neither is measured cutting data.
+R69 and R74 include the new current-configuration slot for path and speed checks.
+
+Requirements distinguish analytical calculation, geometry sweep and dynamics.
+R21/R34 retain brake holding factors; rope-break arrest is not modelled. R24/R30
+retain current estimates because phase-current physics is absent. R22/R44–R47
+retain structural calculations because the dynamic column model omits rail-beam,
+spoilboard, plate and torsional modes. These gaps and related checks are shown in
+the requirement detail card. R75 remains explicitly analytical modal screening.
+The stored-energy power-failure job uses 0.05 ms steps to resolve near-slack rope
+tension; other jobs use 0.1 ms. R84 includes that fault and both new cutting jobs,
+including the added power and rope extrema. Dynamics has no coupled CAD collision response; existing geometric sweeps remain
+independent checks. A completed simulation is model evidence, not physical validation.
+
+Regression commands:
+
+```sh
+uv run python -c "from tools._golf import require_simulation; require_simulation(); import unittest; unittest.main(module=None, argv=['unittest', 'tests.test_requirement_qualification', 'tests.test_sim_jobs', 'tests.test_sim_verify', '-v'])"
+node tests/sim_page.test.cjs
+```

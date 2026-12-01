@@ -113,6 +113,7 @@ def require(
     tolerance=0.0,
     evidence=None,
     depends=(),
+    method=None,
 ):
     """A requirement with a number, and its measured value: require("R1", "...", mass, "<=", 60, "g").
 
@@ -125,7 +126,7 @@ def require(
     computed value was got."""
     m = _m()
     if id not in m.requirements:
-        method = "simulate" if evidence else "measure"
+        method = method or ("calculate" if evidence else "measure")
         m.requirement(
             id, text, of, kind=_KINDS[op], limit=limit, unit=unit, source=source, tolerance=tolerance, method=method,
             depends=list(depends),
@@ -133,6 +134,8 @@ def require(
     else:
         r = m.requirements[id]
         r.depends += [d for d in depends if d not in r.depends]
+        if method == "simulate":
+            r.method = method
     if value is None:
         m._failed(id, case, "no value yet: the design does not give one")
     else:

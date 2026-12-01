@@ -70,9 +70,9 @@ my, rpm_y, pk_y = axis_margin("Y", m_y + M_CW / REEVE ** 2, (m_y - M_CW / REEVE)
                         j_screw=screw_j(25, y_len))
 mz, rpm_z, pk_z = axis_margin("Z", m_z, m_z * G * math.sin(math.radians(TILT)), lead_mm=Z_LEAD, ratio=Z_RATIO,
                         j_screw=screw_j(20, ZYP1 - ZYP0))
-require("R17", "X drive torque margin at rapid, cutting feed, and the largest 3-phase cut", mx, ">=", 1.5, "", evidence=ev)
-require("R18", "Y drive torque margin, lifting the head up the slope", my, ">=", 1.5, "", evidence=ev)
-require("R19", "Z drive torque margin", mz, ">=", 1.5, "", evidence=ev)
+require("R17", "X drive torque margin at rapid, cutting feed, and the largest 3-phase cut", mx, ">=", 1.5, "", case="analytical sizing cross-check", evidence=ev)
+require("R18", "Y drive torque margin, lifting the head up the slope", my, ">=", 1.5, "", case="analytical sizing cross-check", evidence=ev)
+require("R19", "Z drive torque margin", mz, ">=", 1.5, "", case="analytical sizing cross-check", evidence=ev)
 # Y ballscrew critical speed, fixed-supported, root dia 21.4 mm
 n_crit = 15.1 * 21.4 / y_len ** 2 * 1e7
 rpm_y_rapid = V_RAPID["Y"] * 1000 / Y_LEAD                      # screw rpm at the Y rapid
@@ -87,7 +87,7 @@ require("R34", "If the counterweight rope breaks, the brake shall still hold the
         BRAKE_T / t_back_full, ">=", 1.25, "", evidence={"tool": "T = F lead eff / 2 pi", "leaves_out": "the shock of the drop"})
 rope_t = M_CW * G * math.cos(math.radians(TILT)) / REEVE * 1.3       # 30 % for the block's acceleration and sheave friction
 require("R35", "Counterweight rope: breaking load >= 5 x its working tension", ROPE_MBL / rope_t, ">=", 5.0, "",
-        evidence={"tool": "T = m_cw g cos(tilt) / reeving x 1.3", "leaves_out": "fatigue at the sheaves"})
+        case="analytical sizing cross-check", evidence={"tool": "T = m_cw g cos(tilt) / reeving x 1.3", "leaves_out": "fatigue at the sheaves"})
 require("R36", "Sheaves shall be at least 20 rope diameters across, for rope life", SHEAVE_D / ROPE_D, ">=", 20.0, "")
 clear_travel("R37", counterweight(0.0, Y_WORK[0]), {"gantry frame": gantry(0.0)[0]},
              displacement=(0, -(Y_WORK[1] - Y_WORK[0]) / REEVE, 0), tag="whole Y travel",

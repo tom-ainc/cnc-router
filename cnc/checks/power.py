@@ -9,7 +9,7 @@ from cnc.checks.structure import d_col
 # each driver's supply: shaft power / 80 % + copper loss of both phases at rated current
 cu = 2 * M_AMPS ** 2 * 0.72
 for ax, pk in (("X", pk_x), ("Y", pk_y), ("Z", pk_z)):
-    require("R33", "Each motor's peak draw shall be within its 60 V 350 W supply", pk / 0.8 + cu, "<=", PSU_W, "W", case=f"{ax} motor",
+    require("R33", "Each motor's peak draw shall be within its 60 V 350 W supply", pk / 0.8 + cu, "<=", PSU_W, "W", case=f"{ax} motor, analytical sizing cross-check",
             evidence={"tool": "P = T w / 0.8 + 2 I^2 R", "leaves_out": "supply sharing, if drivers share a supply"})
 # ------------------------------------------------------------------ power
 # Salvaged spindle: 380 V version, 9 kW, 4-pole, 800 Hz. Rated current from the same-body GDZ143x133-9 at 380 V.
@@ -42,11 +42,11 @@ for rpm in (12000, 14500, 18000, 24000):
     require("R30", "Spindle current shall stay within its own 17.8 A rating", i_o, "<=", SP_RATED_A, "A", case=f"{rpm} rpm", evidence=ev_i)
 i_total = i_aux + p_vfd_in / (SUPPLY_V * VFD_PF)
 require("R25", "Continuous draw from the circuit shall be no more than 80 % of 15 A", i_total, "<=", I_CONT, "A",
-        evidence={"tool": "I = P / (V PF), VFD power-limited", "leaves_out": "harmonics heating, inrush"})
+        case="analytical sizing cross-check", evidence={"tool": "I = P / (V PF), VFD power-limited", "leaves_out": "harmonics heating, inrush"})
 # cutting need: full-depth 18 mm slot, 12 mm cutter, 6 m/min, plywood 0.04 J/mm^3
 p_need = U_WOOD * 12 * 18 * (F_FEED * 1000 / 60)
 require("R26", "Spindle shaft power within the circuit shall cover a full-depth 18 mm ply slot at 6 m/min", p_shaft, ">=", p_need, "W",
-        evidence={"tool": "P = u x MRR, u = 0.04 J/mm^3 for plywood", "leaves_out": "dull tools, hardwoods"})
+        case="analytical sizing cross-check", evidence={"tool": "P = u x MRR, u = 0.04 J/mm^3 for plywood", "leaves_out": "dull tools, hardwoods"})
 print(f"m_gantry {m_gantry:.0f} m_y {m_y:.0f} m_total {m_total:.0f} rpm x {rpm_x:.0f} y {rpm_y:.0f} z {rpm_z:.0f} "
       f"p_shaft {p_shaft:.0f} W need {p_need:.0f} i_total {i_total:.2f} col defl {d_col:.4f} t_back {t_back:.2f} ncrit {n_crit:.0f} "
       f"F_BASE {F_BASE:.0f} P_CUT_3PH {P_CUT_3PH:.0f} F_CUT_3PH {F_CUT_3PH:.0f}")

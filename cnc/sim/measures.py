@@ -76,6 +76,9 @@ class Measures(Component):
             positive = sp.w_ref > q(0, "rad/s")
             floor = gs.maximum(sp.w_ref, q(1e-9, "rad/s"))      # the value is not used while w_ref = 0
             self.monitor("droop", "max", (sp.w_ref - sp.w) / floor, when=cutting & positive, unit="1")
+            full_feed = cutting & (ref["speed"] >= q(0.99 * feed, "m/s"))
+            self.monitor("shaft_capacity", "min", sp.T_max * abs(sp.w) - sp.P_loss_w, when=full_feed, unit="W")
+            self.monitor("full_feed_s", "count_true_time", full_feed, unit="s")
         # ME-4, ME-5
         for A in AXES:
             ax, a = m.axes[A], A.lower()
@@ -88,6 +91,7 @@ class Measures(Component):
             self.monitor(f"steady_up_{A}", "count_true_time", steady & (v > q(0, "m/s")), unit="s")
         # ME-6..ME-9
         for k in SUPPLY_KEYS:
+            self.monitor(f"driver_peak_{k}", "max", m.supplies[k].P_drv, unit="W")
             self.monitor(f"psu_{k}", "window_mean_max", m.supplies[k].P_psu, window=0.1, unit="W")
         V = [m.supplies[k].V for k in SUPPLY_KEYS]
         self.monitor("vbus", "max", gs.maximum(*V), unit="V")
@@ -97,6 +101,8 @@ class Measures(Component):
             self.monitor("rope_max", "max", m.cw.T, unit="N")
         if m.meter is not None:
             I = m.meter.I_mains
+            self.monitor("mains_10s", "window_mean_max", I, window=10.0, unit="A")
+            self.monitor("mains_cut_mean", "mean", I, when=cutting, unit="A")
             self.monitor("mains_1s", "window_mean_max", I, window=1.0, unit="A")
             self.monitor("mains_peak", "max", I, unit="A")
             self.monitor("mains_avg", "mean", I, unit="A")
@@ -124,6 +130,11 @@ class Measures(Component):
              "sat_s": 0, "psu": {k: val(f"psu_{k}", 0.0) for k in SUPPLY_KEYS},
              "vbus": val("vbus"), "vbus_min": val("vbus_min"),
              "mains_1s": val("mains_1s", 0.0), "mains_peak": val("mains_peak", 0.0)}
+        r["driver_peak"] = {k: val(f"driver_peak_{k}") for k in SUPPLY_KEYS}
+        r["mains_10s"] = val("mains_10s")
+        r["mains_cut_mean"] = val("mains_cut_mean")
+        r["shaft_capacity"] = val("shaft_capacity")
+        r["full_feed_s"] = val("full_feed_s", 0)
         r["mains_avg"] = val("mains_avg", 0.0)
         r["mains_sum"] = r["mains_avg"] * n
         r["n"] = n

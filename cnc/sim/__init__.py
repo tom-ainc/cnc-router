@@ -17,6 +17,7 @@
     verify_machine.py  evidence for machine.py (tests/test_sim_machine.py) and verify(P), page/sim.js's
                  verify() on Golf: `_verify` for R80-R84 (tests/test_sim_verify.py)
 
-page/sim.js stays the model the page and the checks use until the port is complete; this package
-is checked against it in tests/test_sim_x_axis.py. golf_py must be a build with golf_py.system.
+This package supplies authoritative requirement results and viewer recordings. page/sim.js
+is retained only as a parity reference. CAD collision sweeps remain separate from the native
+lumped dynamics; no coupled contact response is claimed.
 """

@@ -161,17 +161,17 @@ viz["R51"] = {"pose": list(POSE), "parts": ["y_carriage", "z_axis", "spindle"]}
 viz["R52"] = {"pose": [ATC_XC, ATC_YC[2], z_nose_atc - TIP_TO_NOSE], "parts": ["atc_rack", "spindle", "z_axis"], "view": "front"}
 viz["R53"] = {"pose": list(POSE), "sweep": "y", "parts": ["counterweight"]}
 viz["R54"] = {"pose": [ATC_SLIDE0, ATC_YC[2], z_nose_atc - TIP_TO_NOSE], "parts": ["atc_rack", "spindle"]}
-for _rid in ("R69", "R70", "R71", "R72", "R73", "R74", "R75", "R76", "R77", "R78", "R79", "R80", "R81", "R82", "R83", "R84"):
+for _rid in ("R17", "R18", "R19", "R25", "R26", "R33", "R35", "R69", "R70", "R71", "R72", "R73", "R74", "R75", "R76", "R77", "R78", "R79", "R80", "R81", "R82", "R83", "R84"):
     viz[_rid] = {"pose": list(POSE), "parts": [], "sim": True}
 V["viz"] = viz
-V["sim"] = {"params": SIM_P, "results": {j: {k: v for k, v in SIM_R[j].items() if k != "steady"} for j in SIM_JOBS}, "overrun_ok": OVERRUN_OK,
+V["sim"] = {"params": SIM_P, "results": {j: SIM_R[j] for j in SIM_R if not j.startswith("_")}, "overrun_ok": OVERRUN_OK,
             "verify": SIM_V, "digest": SIM.digest(SIM_P)}
 # the jobs' Golf system recordings, played by page/sim-ui.js with cinema_js's system components (page/jobs)
 from cnc.sim import recording as _simrec
 from cnc.geometry.world import world as _world
 _t_sr = _time.time()
 V["sim"]["recordings"] = _simrec.page_index(_simrec.write_recordings(
-    json.loads(json.dumps(SIM_P)), _simrec.part_transfers(items, _world), "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN)))
+    json.loads(json.dumps(SIM_P)), _simrec.part_transfers(items, _world), "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN), expected_results=SIM_R))
 print(f"simulation recordings: {sum(j['bytes'] for j in V['sim']['recordings']['jobs']) / 1e6:.1f} MB in {_time.time() - _t_sr:.0f} s")
 # what each requirement is about, for grouping the list on the page
 V["req_topics"] = {

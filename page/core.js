@@ -236,12 +236,15 @@
     const interfaces = S.interfaces.filter(i => r.applies_to.includes(i.a) || r.applies_to.includes(i.b));
     const validations = validationViews(r.id);
     const validationActions = validations.length ? `<div class="req-actions" aria-label="Validation views">${validations.map(([pane, label]) => `<button type="button" data-work="${pane}">${actionIcon}${label}</button>`).join("")}</div>` : "";
-    const related = (interfaces.length ? `<dt>Related interfaces</dt><dd>${interfaces.map(i => `<button type="button" class="req-interface" data-interface="${i.id}">${actionIcon}<b>${i.id}</b> ${escapeReq(nodes[i.a]?.name || ifName(i.a))} ↔ ${escapeReq(nodes[i.b]?.name || ifName(i.b))}</button>`).join("")}</dd>` : "");
+    const scope = r.extra?.verification_scope ? `<dt>Verification coverage</dt><dd>${escapeReq(r.extra.verification_scope)}</dd>` : "";
+    const refs = (r.extra?.related_requirements || []).filter(id => reqs.some(q => q.id === id));
+    const relatedReqs = refs.length ? `<dt>Related requirements</dt><dd class="req-actions">${refs.map(id => `<button type="button" data-related-req="${id}">${actionIcon}${id} · ${escapeReq(reqTitles[id] || id)}</button>`).join('')}</dd>` : '';
+    const related = scope + relatedReqs + (interfaces.length ? `<dt>Related interfaces</dt><dd>${interfaces.map(i => `<button type="button" class="req-interface" data-interface="${i.id}">${actionIcon}<b>${i.id}</b> ${escapeReq(nodes[i.a]?.name || ifName(i.a))} ↔ ${escapeReq(nodes[i.b]?.name || ifName(i.b))}</button>`).join("")}</dd>` : "");
     const parts = r.applies_to.map(n => `<button type="button" class="req-node" data-node="${n}">${actionIcon}${n === "P" ? "whole machine" : n}</button>`).join(" ");
     return `<div class="req" tabindex="0" data-req="${r.id}" id="row-${r.id}">
       <div class="id">${r.id}</div><div class="txt">${r.text}</div>
       <div class="req-acceptance">${confirmation}<div class="meta">${meta}</div></div>${bar}${validationActions}
-      <dl class="detail"><dt>About</dt><dd>${parts}</dd><dt>Source</dt><dd>${{ stated: "stated by you", implied: "implied by what it is for (not confirmed)", assumed: "a limit I chose (not confirmed)" }[r.source] || r.source}, checked by ${r.method}</dd>
+      <dl class="detail"><dt>About</dt><dd>${parts}</dd><dt>Source</dt><dd>${{ stated: "stated by you", implied: "implied by what it is for (not confirmed)", assumed: "a limit I chose (not confirmed)" }[r.source] || r.source}, checked by ${{calculate: "analytical calculation", geometry: "geometry sweep", simulate: "dynamics simulation"}[r.method] || r.method}</dd>
       ${(x.why || []).length && sd !== "credible" ? `<dt>Not trusted further because</dt><dd><ul class="why">${x.why.map(w => `<li>${w}</li>`).join("")}</ul></dd>` : ""}
       ${(x.validations || []).length ? `<dt>Tested</dt><dd>${x.validations.map(v => `${v.how} ${v.date}: ${fmt(v.measured)} ${v.unit}`).join("<br>")}</dd>` : ""}${assumptions}${ev}${before}${cases}${related}</dl>
     </div>`;
@@ -268,8 +271,8 @@
     tree: { label: "Product tree", groups: (r) => r.applies_to, order: treeOrder.map(([id]) => id),
             name: (id) => { const d = (treeOrder.find(t => t[0] === id) || [id, 0])[1]; return "\u2003".repeat(d) + (id === "P" ? "Whole machine" : `${id} · ${nodes[id]?.name || ""}`); } },
     status: { label: "Standing", groups: (r) => [STANDING[standing(r.id)][0]], order: ["FAIL", "Fails in test", "Not verified", "Pass, draft", "Pass, provisional", "Pass, credible", "Validated", "For a person"] },
-    method: { label: "How it's verified", groups: (r) => [{ measure: "Measured on the model", simulate: "Calculated", outside: "Needs a person (test, inspection)" }[r.method] || r.method],
-              order: ["Measured on the model", "Calculated", "Needs a person (test, inspection)"] },
+    method: { label: "How it's verified", groups: (r) => [{ measure: "Measured on the model", calculate: "Analytical calculation", geometry: "Geometry sweep", simulate: "Dynamics simulation", outside: "Needs a person (test, inspection)" }[r.method] || r.method],
+              order: ["Measured on the model", "Analytical calculation", "Geometry sweep", "Dynamics simulation", "Needs a person (test, inspection)"] },
     margin: { label: "Margin", groups: (r) => {
                 const s = status(r.id); if (s === "fail") return ["Failing"]; if (s === "open") return ["Not checked by model"];
                 const m = relMargin(r); return [m == null ? "Pass / fail checks (no margin)" : m < 0.1 ? "Tight: under 10 % margin" : m < 0.3 ? "10 to 30 % margin" : "Over 30 % margin"]; },
@@ -342,6 +345,8 @@
   function bindRequirementRows() {
     $("p-req").querySelectorAll(".req").forEach(el => {
       el.addEventListener("click", (e) => {
+        const related = e.target.closest("[data-related-req]");
+        if (related) { selectReq(related.dataset.relatedReq, false); return; }
         const iface = e.target.closest("[data-interface]");
         if (iface) { withRequirementContext(el.dataset.req, () => {
           Page.workspace?.stopDriver();

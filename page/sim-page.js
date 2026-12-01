@@ -4,7 +4,7 @@
 // page/sim.js (the JavaScript model) is kept for the parity tests; the page does not load it.
 (function () {
   const f3 = (x) => (+x.toPrecision(3)).toString();
-  const CUT = ["profile", "pocket"];
+  const CUT = ["profile", "pocket", "full_slot"];
   const mon = (j, id) => (j.monitors[id] || {});
   // the job with the largest (or smallest) value of f, and the time that value was reached
   function worst(jobs, f, least) {
@@ -64,6 +64,10 @@
       if (!context) return [];
       const explicit = context.views?.['sim-scopes']?.bands;
       if (Array.isArray(explicit)) return explicit.map(b => ({ ...b, signals: b.signals || [b.signal], label: b.label || context.id, status: b.status || 'fail' }));
+      if (["R17", "R18", "R19"].includes(context.id)) {
+        const axis = {R17:'X', R18:'Y', R19:'Z'}[context.id];
+        return [{signals:[axis + '.util'], unit:'%', min:100 / context.requirement.limit, label:context.id, status:'fail'}];
+      }
       const bands = [];
       for (const scope of recording?.views?.scopes || []) {
         if (!(scope.limits || []).some(l => (l.label || '').split(' ')[0] === context.id)) continue;
@@ -120,10 +124,20 @@
     },
     // a requirement from the simulation: which job, which moment, which level of the diagram, what to probe
     focusReq(id, jobs) {
+      const allRun = jobs.filter(j => !j.key.startsWith("pfail"));
+      jobs = jobs.filter(j => j.key !== "three_phase");
       const run = jobs.filter(j => !j.key.startsWith("pfail")), cut = jobs.filter(j => CUT.includes(j.key));
       const fail = jobs.find(j => j.key === "pfail_drop") || jobs.find(j => j.key.startsWith("pfail"));
       const at = (w, path, why, extra) => ({ job: w.job, t: w.time, path, why, ...extra });
       switch (id) {
+        case "R17": case "R18": case "R19": {
+          const axis = { R17: "X", R18: "Y", R19: "Z" }[id];
+          return at(worst(allRun, j => mon(j, "me.util_" + axis)), axis, "minimum torque margin, including future three-phase cut", {probe: [axis + ".util"]});
+        }
+        case "R25": return at(worst(run, j => mon(j, "me.mains_10s")), "pw", "highest 10 s mains current against the 12 A continuous limit", {probe: ["pw.I_mains"]});
+        case "R26": return at(worst(jobs.filter(j => j.key === "full_slot"), j => mon(j, "me.shaft_capacity"), true), "sp", "least available cutting power in the full-depth 18 mm slot", {probe: ["page.available_cutting_power", "sp.P_cut"]});
+        case "R33": return at(worst(jobs, j => maxOf(j, ["me.driver_peak_X1", "me.driver_peak_X2", "me.driver_peak_Y", "me.driver_peak_Z"])), "pw", "peak driver demand, before supply averaging");
+        case "R35": return at(worst(allRun, j => mon(j, "me.rope_max")), "cw", "peak working rope tension", {probe: ["cw.T"]});
         case "R69": return at(worst(cut, j => mon(j, "me.contour")), "tip", "largest contour error while cutting", { probe: ["tip.contour"] });
         case "R70": {
           const w = worst(run, j => maxOf(j, ["me.util_X", "me.util_Y", "me.util_Z"]));
