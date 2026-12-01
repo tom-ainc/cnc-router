@@ -134,13 +134,14 @@
       ? `<dt>Cases</dt><dd><table>${worstCases(x.cases, r).map(c => `<tr><td>${c.case}</td><td class="num">${fmt(c.measured)}</td><td>${c.status}</td></tr>`).join("")}</table></dd>` : "";
     const interfaces = S.interfaces.filter(i => r.applies_to.includes(i.a) || r.applies_to.includes(i.b));
     const validations = validationViews(r.id);
-    const related = `<dt>Validation views</dt><dd class="req-actions">${validations.map(([pane, label]) => `<button type="button" data-work="${pane}">${label}</button>`).join("")}</dd>` +
+    const validationActions = validations.length ? `<div class="req-actions" aria-label="Validation views">${validations.map(([pane, label]) => `<button type="button" data-work="${pane}">${label}</button>`).join("")}</div>` : "";
+    const related =
       (Page.confirm ? Page.confirm.markup(r) : "") +
       (interfaces.length ? `<dt>Related interfaces</dt><dd>${interfaces.map(i => `<div class="req-child"><b>${i.id}</b> ${i.text}</div>`).join("")}</dd>` : "");
     const parts = r.applies_to.map(n => `<span class="chip" data-node="${n}">${n === "P" ? "whole machine" : n}</span>`).join(" ");
     return `<div class="req" tabindex="0" data-req="${r.id}" id="row-${r.id}">
       <div class="id">${r.id}</div><div class="txt">${r.text}</div>
-      <div class="meta">${meta}</div>${bar}
+      <div class="meta">${meta}</div>${bar}${validationActions}
       <dl class="detail"><dt>About</dt><dd>${parts}</dd><dt>Source</dt><dd>${{ stated: "stated by you", implied: "implied by what it is for (not confirmed)", assumed: "a limit I chose (not confirmed)" }[r.source] || r.source}, checked by ${r.method}</dd>
       ${(x.why || []).length && sd !== "credible" ? `<dt>Not trusted further because</dt><dd><ul class="why">${x.why.map(w => `<li>${w}</li>`).join("")}</ul></dd>` : ""}
       ${(x.validations || []).length ? `<dt>Tested</dt><dd>${x.validations.map(v => `${v.how} ${v.date}: ${fmt(v.measured)} ${v.unit}`).join("<br>")}</dd>` : ""}${ev}${before}${cases}${related}</dl>
@@ -565,7 +566,7 @@
   function setView(kind) {
     const v = VIEWS[kind] || VIEWS[Object.keys(VIEWS)[0]], n = Math.hypot(...v.dir);
     viewer.camera.projection = "orthographic";
-    viewer.camera.set({ target: v.target, position: v.target.map((t, k) => t + v.dir[k] / n * 15000), up: [0, 0, 1], height: v.height * Math.max(1, view.clientHeight / Math.max(1, view.clientWidth)) });
+    viewer.camera.set({ target: v.target, position: v.target.map((t, k) => t + v.dir[k] / n * 15000), up: [0, 0, 1], height: v.height * Math.max(1, 1.14 * view.clientHeight / Math.max(1, view.clientWidth)) });
   }
 
   Page.on("theme", () => {
@@ -685,9 +686,10 @@
       const r = reqs.find(r => r.id === id), x = res[id] || {};
       const el = $("validation-evidence");
       const esc = v => String(v ?? "—").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-      el.innerHTML = `<div class="evidence-heading"><b>${id}</b> ${esc(r.text)}</div><dl><dt>Verification method</dt><dd>${esc(r.method)}</dd><dt>Result</dt><dd>${esc(x.status)} · ${esc(x.measured)} ${esc(r.unit || "")}</dd><dt>Acceptance limit</dt><dd>${esc(r.limit)} ${esc(r.unit || "")}</dd><dt>Evidence</dt><dd>${esc(x.evidence?.tool || x.note || "Recorded model check")}</dd>${x.evidence?.leaves_out ? `<dt>Leaves out</dt><dd>${esc(x.evidence.leaves_out)}</dd>` : ""}</dl>` +
-        (x.cases?.length ? `<table><thead><tr><th>Case</th><th>Measured</th><th>Status</th></tr></thead><tbody>${x.cases.map(c => `<tr><td>${esc(c.case || "Nominal")}</td><td>${esc(c.measured)} ${esc(r.unit || "")}</td><td>${esc(c.status)}</td></tr>`).join("")}</tbody></table>` : "") +
-        (x.validations?.length ? `<h3>Physical validations</h3>${x.validations.map(v => `<p>${esc(v.how)} · ${esc(v.date)} · ${esc(v.measured)} ${esc(v.unit)}</p>`).join("")}` : "");
+      const quantity = value => typeof value === 'number' ? `<span class="num" title="${esc(value)}">${fmt(value)}</span>` : esc(value);
+      el.innerHTML = `<div class="evidence-heading"><b>${id}</b> ${esc(r.text)}</div><dl><dt>Verification method</dt><dd>${esc(r.method)}</dd><dt>Result</dt><dd>${esc(x.status)} · ${quantity(x.measured)} ${esc(r.unit || "")}</dd><dt>Acceptance limit</dt><dd>${quantity(r.limit)} ${esc(r.unit || "")}</dd><dt>Evidence</dt><dd>${esc(x.evidence?.tool || x.note || "Recorded model check")}</dd>${x.evidence?.leaves_out ? `<dt>Leaves out</dt><dd>${esc(x.evidence.leaves_out)}</dd>` : ""}</dl>` +
+        (x.cases?.length ? `<table><thead><tr><th>Case</th><th>Measured</th><th>Status</th></tr></thead><tbody>${x.cases.map(c => `<tr><td>${esc(c.case || "Nominal")}</td><td>${quantity(c.measured)} ${esc(r.unit || "")}</td><td>${esc(c.status)}</td></tr>`).join("")}</tbody></table>` : "") +
+        (x.validations?.length ? `<h3>Physical validations</h3>${x.validations.map(v => `<p>${esc(v.how)} · ${esc(v.date)} · ${quantity(v.measured)} ${esc(v.unit)}</p>`).join("")}` : "");
       el.dataset.validationStatus = validationContext?.status || '';
       for (const dt of el.querySelectorAll('dt')) if (['Result', 'Acceptance limit'].includes(dt.textContent)) dt.nextElementSibling.classList.add('validation-result');
       for (const row of el.querySelectorAll('tbody tr')) if (row.cells[0]?.textContent === x.case || row.cells[2]?.textContent === 'fail') row.classList.add('validation-result');
@@ -711,10 +713,10 @@
     highlight(parts.size ? [...parts] : null);
     (z.dims || []).forEach(([a, b, t]) => addDim(a, b, t));
     (z.marks || []).forEach(([p, t]) => addCG(p, t));
-    if (z.view) setView(z.view);
+    setView(z.view || Object.keys(VIEWS)[0]);
     if (z.pose) animateTo(z.pose, 900, z.sweep ? () => sweep(z.sweep) : null);
     const x = res[id] || {}, s = status(id);
-    $("note").innerHTML = `<b>${id}</b> · <span class="pill ${STANDING[standing(id)][1]}">${STANDING[standing(id)][0]}</span> ${r.text}` +
+    $("note").innerHTML = `<b>${id}</b> · <span class="pill ${STANDING[standing(id)][1]}">${STANDING[standing(id)][0]}</span>` +
       (z.sweep ? ` <br><span style="color:var(--muted)">Showing the travel the check covers.</span>` : "") +
       (x.case ? `<br><span style="color:var(--muted)">Worst case: ${x.case}</span>` : "");
     $("note").classList.add("show");

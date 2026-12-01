@@ -158,3 +158,64 @@ test('glass adapter only patches lines, updates bounds, and releases replaced ma
   objects=[]; scene.onBeforeRender(); assert.equal(glass.materialCount,0); assert.equal(edge.onBeforeCompile,original);
   assert.equal(redraws,2); glass.dispose();
 });
+
+test('requirement defaults keep the active validation legible without a fifth floating pane', () => {
+  const { defaultRequirementLayout } = require('../page/pane-state.js');
+  const simulation = defaultRequirementLayout([['p-sim'], ['sim-trust'], ['validation-evidence']]);
+  assert.deepEqual(simulation, [{type:'p-sim',column:0},{type:'model-view',column:1},{type:'sim-scopes',column:1}]);
+  const layout = new PaneLayout(); layout.panes = [];
+  for (const entry of simulation) { const slot = layout.add(entry.type); slot.column = entry.column; }
+  assert.equal(layout.cell(layout.panes[0]).full, true);
+  assert.equal(layout.add('sim-scopes').mode, 'docked');
+  assert.equal(layout.slots.length, 3);
+  assert.deepEqual(defaultRequirementLayout([['model-view'], ['p-sweeps'], ['validation-evidence']]), [
+    {type:'model-view',column:0},{type:'p-sweeps',column:1},{type:'validation-evidence',column:1},
+  ]);
+  assert.deepEqual(defaultRequirementLayout([['sim-trust'], ['validation-evidence']]), [
+    {type:'sim-trust',column:0},{type:'validation-evidence',column:1},
+  ]);
+  assert.deepEqual(defaultRequirementLayout([['validation-evidence']]), [{type:'validation-evidence',column:0}]);
+  assert.deepEqual(defaultRequirementLayout([]), [{type:'model-view',column:0}]);
+});
+
+
+test('requirement defaults avoid Evidence duplicated in the detail card', () => {
+  const { defaultRequirementLayout } = require('../page/pane-state.js');
+  const validations = [['model-view'], ['validation-evidence']];
+  const nominal = {measured:300,cases:[{case:'',measured:300}],evidence:{}};
+  for (const result of [nominal,
+    {...nominal,cases:[{case:'A'},{case:'B'}]},
+    {...nominal,evidence:{tool:'Force balance'}},
+    {...nominal,validations:[{how:'Measured on prototype'}]},
+  ]) assert.deepEqual(defaultRequirementLayout(validations,result), [{type:'model-view',column:0}]);
+  for (const result of [
+    {...nominal,cases:Array.from({length:9},(_,i)=>({case:'Case '+i}))},
+    {...nominal,cases:[{case:'Worst pose'}]},
+    {...nominal,note:'An inspection note'},
+  ]) assert.ok(defaultRequirementLayout(validations,result).some(p=>p.type==='validation-evidence'));
+  assert.deepEqual(defaultRequirementLayout([['validation-evidence']],nominal), [{type:'validation-evidence',column:0}]);
+  assert.deepEqual(defaultRequirementLayout([['sim-trust'],['validation-evidence']],nominal), [{type:'sim-trust',column:0}]);
+});
+
+
+test('switching requirements within one driver preserves playback while switching away stops it', () => {
+  const { defaultRequirementLayout } = require('../page/pane-state.js');
+  const source = fs.readFileSync('page/workspace.js','utf8');
+  const start = source.indexOf('    function loadRequirement('), end = source.indexOf('    function button(',start);
+  const activations = [], layout = new PaneLayout();
+  layout.add('p-sim'); layout.add('sim-scopes');
+  const context = vm.createContext({
+    layout, defaultRequirementLayout, activeDriver:'p-sim', render(){},
+    driverOf:type=>['p-sim','sim-scopes'].includes(type)?'p-sim':undefined,
+    views:new Map(['p-sim','sim-scopes','model-view','validation-evidence'].map(type=>[type,type])),
+    P:{res:{},V:{viz:{}},activateTab:type=>activations.push(type),openValidation(){},setView(){},viewReq(){}},
+  });
+  vm.runInContext(source.slice(start,end),context);
+  context.loadRequirement('R69',[['p-sim'],['validation-evidence']]);
+  assert.deepEqual(activations,[]);
+  assert.equal(context.activeDriver,'p-sim');
+  assert.equal(layout.slots.length,3);
+  context.loadRequirement('R60',[['validation-evidence']]);
+  assert.deepEqual(activations,['p-req']);
+  assert.equal(context.activeDriver,null);
+});

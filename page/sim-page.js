@@ -80,7 +80,8 @@
       if (!bands.length) return view;
       const limits = [...(view.limits || [])];
       for (const band of bands) for (const value of [band.min, band.max].filter(Number.isFinite)) {
-        const label = `${band.label}: ${band.signals.filter(s => signals.includes(s)).join(', ')}`;
+        const affected = band.signals.filter(s => signals.includes(s));
+        const label = affected.length === signals.length ? `${band.label} limit` : `${band.label}: ${affected.join(', ')}`;
         if (!limits.some(l => l.value === value && l.unit === band.unit && l.label === label)) limits.push({value, unit: band.unit, label});
       }
       return { ...view, limits, bands: bands.map(b => ({ ...b, colour: `var(--${({fail:'flag',warning:'watch',pass:'pass'})[b.status] || 'flag'})`, opacity: .14 })) };
@@ -89,8 +90,9 @@
       if (!context) return [];
       const explicit = context.views?.['p-sim']?.nodes;
       if (Array.isArray(explicit)) return explicit.map(n => ({id:n.id, status:n.status || context.status}));
-      const signals = new Set(this.scopeBands(recording, context).flatMap(b => b.signals));
-      const target = this.focusReq(context.id, jobs)?.path;
+      const focus = this.focusReq(context.id, jobs);
+      const signals = new Set([...this.scopeBands(recording, context).flatMap(b => b.signals), ...(focus.probe || [])]);
+      const target = focus.path;
       return model.blocks.filter(b => signals.has(b.id.replace(/^[^:]+:/, '')) || [...(b.inputs || []), ...(b.outputs || [])].some(s => signals.has(s))
         || (target && b.component && (target === b.component || target.startsWith(b.component + '.'))))
         .map(b => ({id:b.id, status:context.status}));
@@ -137,6 +139,7 @@
           if (!fail) return {};
           const t = id === "R78" ? mon(fail, "fail.rope_max").time : id === "R79" ? fail.fail_time + 2 : fail.fail_time;
           return { job: fail.key, t: t ?? fail.fail_time, path: id === "R78" ? "cw" : null,
+                   probe: id === "R78" ? ["cw.T"] : ["tip.x", "tip.y", "tip.z"],
                    why: id === "R77" ? "the mains fails here; the axes run on until they stop" : id === "R78" ? "peak rope tension after the failure" : "2 s after the failure, from where the axes must not move" };
         }
       }

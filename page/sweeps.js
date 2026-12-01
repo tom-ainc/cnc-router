@@ -45,7 +45,7 @@ body.sw-mode #sw-over { display: block; }
     for (const s of SIMS) (byReq[s.req] ||= []).push(s);
     const texts = {};                                   // shared geometry files, fetched once
     const text = (url) => texts[url] ||= fetch(url).then(r => { if (!r.ok) throw new Error("could not load " + url); return r.text(); }).catch(e => { delete texts[url]; throw e; });
-    let active = false, sel = null, playback = null, inspector = null, ticket = 0;
+    let active = false, sel = null, playback = null, inspector = null, ticket = 0, focusedReq = null;
     let unsubscribe = null, markers = [], selectedEvent = -1;
     const clearMarkers = () => { markers.forEach(m => m.remove()); markers = []; };
     const geometry = new Map();                          // shared meshes, not just shared downloaded text
@@ -111,6 +111,7 @@ body.sw-mode #sw-over { display: block; }
       document.querySelectorAll(".sw-row").forEach(el => el.classList.toggle("sel", +el.dataset.i === i));
       $("sw-row-" + i)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       unload();
+      for (const n of Object.keys(items)) setItem(n, { visible: true });
       $("sw-stage").innerHTML = `<div class="sw-msg">Loading ${s.req}, ${s.case}…</div>`;
       try {
         let pb = loaded.get(i);
@@ -148,6 +149,7 @@ body.sw-mode #sw-over { display: block; }
           loaded.set(i, pb);
         }
         if (my !== ticket || !active) return;
+        for (const n of Object.keys(items)) setItem(n, { visible: false });
         playback = pb; pb.seek(pb.startTime);
         const events = s.contacts || pb.events;
         $("sw-stage").innerHTML = `<div class="sw-key"><span><i style="background:${MOVING}"></i>${s.moving}</span>` +
@@ -175,7 +177,15 @@ body.sw-mode #sw-over { display: block; }
         if (!events.length && s.seconds > 0 && !matchMedia("(prefers-reduced-motion: reduce)").matches) pb.play(1);
       } catch (e) {
         console.error(e);
-        if (my === ticket) $("sw-stage").innerHTML = `<div class="sw-msg">Could not play this recording: ${e.message}</div>`;
+        if (my === ticket && active) {
+          unload();
+          for (const n of Object.keys(items)) setItem(n, { visible: true });
+          P.viewReq(s.req);
+          const message = document.createElement('div'); message.className = 'sw-msg';
+          message.textContent = 'Recording unavailable. Showing the requirement’s model view; recorded check results remain available. ' + e.message;
+          $('sw-stage').replaceChildren(message);
+          P.resize?.();
+        }
       }
     }
     function enter() {
@@ -183,7 +193,6 @@ body.sw-mode #sw-over { display: block; }
       active = true; P.driver = "sweeps"; clearAnnot(); highlight(null); P.selReq = null;
       document.querySelectorAll(".req").forEach(el => el.classList.remove("sel"));
       document.body.classList.add("sw-mode");
-      for (const n of Object.keys(items)) setItem(n, { visible: false });
       if (SIMS.length) select(sel ?? 0);
     }
     function exit() {
@@ -197,17 +206,25 @@ body.sw-mode #sw-over { display: block; }
     function render() {
       const reqText = (id) => (P.reqs.find(r => r.id === id) || {}).text || "";
       const left = V.sims_left_out ? ` ${V.sims_left_out} clear cases are left out for size; every case is in the requirement's results.` : "";
-      $("p-sweeps").innerHTML = `<div class="sw-head">Each travel check sweeps the moving parts along their travel against the fixed parts with golf's
-        Simulation (continuous surface-mesh CCD). Playback shows the entire prescribed path, continuing through collisions. Select a contact to zoom to its surfaces.${left}</div>` +
-        Object.keys(byReq).sort((a, b) => num(a) - num(b)).map(id => `<div class="sw-req"><p class="t">${P.reqChip(id)} ${reqText(id)}</p>` +
-          byReq[id].map(s => { const [k, t] = result(s); return `<div class="sw-row" id="sw-row-${s.i}" data-i="${s.i}"><span>${s.case}</span><span class="r ${k}">${t}</span></div>`; }).join("") +
-          `</div>`).join("") || `<div class="sw-msg">No recordings.</div>`;
+      const ids = focusedReq ? [focusedReq] : Object.keys(byReq).sort((a, b) => num(a) - num(b));
+      $("p-sweeps").innerHTML = `<div class="sw-head"><b>${focusedReq ? focusedReq + ' · recorded travel checks' : 'Recorded travel checks'}</b>
+        ${focusedReq ? '<button type="button" id="sw-show-all">Show all checks</button>' : ''}
+        <details><summary>About these recordings</summary><p>Continuous surface-mesh collision checks along the prescribed path. Select a contact to inspect its surfaces.${left}</p></details></div>` +
+        ids.map(id => `<div class="sw-req"><p class="t">${P.reqChip(id)} ${reqText(id)}</p>` +
+          byReq[id].map(s => { const [k, t] = result(s); return `<div class="sw-row${s.i === sel ? ' sel' : ''}" id="sw-row-${s.i}" data-i="${s.i}"><span>${s.case}</span><span class="r ${k}">${t}</span></div>`; }).join("") +
+          `</div>`).join("") + (!ids.length ? `<div class="sw-msg">No recordings.</div>` : '');
+      if ($('sw-show-all')) $('sw-show-all').onclick = () => { focusedReq = null; render(); };
       $("p-sweeps").querySelectorAll(".sw-row").forEach(el => el.addEventListener("click", () => select(+el.dataset.i)));
     }
+    P.on('validation', context => {
+      const id = context && byReq[context.id] ? context.id : null;
+      if (focusedReq !== id) { focusedReq = id; render(); }
+    });
     Object.assign(comp, {
       enter, exit, render,
       claimsReq: (id) => !!byReq[id],
       focusReq(id) {
+        if (byReq[id]) { focusedReq = id; render(); }
         const s = (byReq[id] || [])[0]; if (!s) return;   // obstructed cases come first in V.sims
         if (active) select(s.i); else sel = s.i;
       },

@@ -185,3 +185,26 @@ body { overflow: hidden; }
 #dg-svg [data-validation-status="fail"] > rect:first-of-type { stroke:var(--flag); stroke-width:3; }
 #p-sim #sim-source { flex:1; min-height:0; overflow:hidden; }
 #p-sim #sim-source[hidden], #p-sim #sim-diag[hidden] { display:none; }
+
+/* Keep validation actions visible before lengthy rationale and confirmations. */
+#requirements-slot .req > .req-actions { margin:14px 0 4px; }
+.evidence-view { overflow-wrap:anywhere; }
+.evidence-view .num { font-variant-numeric:tabular-nums; }
+@media (min-width:1101px) {
+  #workspace { --requirements-width:360px; grid-template-columns:200px minmax(0, 1fr) 1px var(--requirements-width); }
+}
+.scope-card.is-empty .scope-content, .scope-card.is-empty .scope-popout { display:none; }
+.scope-card.is-empty .scope-card-heading { color:var(--muted); }
+.scope-card.is-empty .scope-card-heading::after { content:"Select a node or wire"; font-size:11px; font-weight:400; margin-left:auto; }
+.sw-head > button { margin-left:10px; font-size:11px; }
+.sw-head details { margin-top:6px; }
+.sw-head summary { cursor:pointer; }
+#sim-trust table:not(.sens) { table-layout:fixed; }
+#sim-trust table:not(.sens) th:first-child { width:54px; }
+#sim-trust table:not(.sens) th:last-child { width:64px; }
+#sim-trust td.num { white-space:normal; overflow-wrap:anywhere; }
+#sim-trust th, #sim-trust td { vertical-align:top; }
+.evidence-view table { table-layout:fixed; }
+.evidence-view th:nth-child(2) { width:90px; }
+.evidence-view th:nth-child(3) { width:64px; }
+.evidence-view td { vertical-align:top; }

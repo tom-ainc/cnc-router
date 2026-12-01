@@ -1,5 +1,30 @@
 /* Pane placement is independent of tool activation and renderer state. */
 (function (root) {
+  // Defaults show the validation being inspected, with supporting views beside it.
+  // Explicit requirement layouts bypass this policy entirely.
+  function defaultRequirementLayout(validations, result) {
+    const types = [...new Set(validations.map(([type]) => type))];
+    const has = type => types.includes(type);
+    if (has('p-sim')) return [
+      { type: 'p-sim', column: 0 },
+      { type: 'model-view', column: 1 },
+      { type: 'sim-scopes', column: 1 },
+    ];
+    // The requirement card already shows the scalar result, rationale, validations,
+    // and up to eight cases. Open Evidence only when it adds details beyond that card.
+    const substantiveEvidence = !result || result.cases?.length > 8
+      || (result.cases?.length === 1 && result.cases[0].case)
+      || (result.note && !result.evidence?.tool);
+    const showEvidence = has('validation-evidence') && substantiveEvidence;
+    const driver = ['p-sweeps', 'p-asm'].find(has);
+    if (driver) return [
+      { type: 'model-view', column: 0 },
+      { type: driver, column: 1 },
+      ...(showEvidence ? [{ type: 'validation-evidence', column: 1 }] : []),
+    ];
+    const visible = types.length > 1 && !showEvidence ? types.filter(type => type !== 'validation-evidence') : types;
+    return (visible.length ? visible : ['model-view']).map((type, index) => ({ type, column: index % 2 }));
+  }
   class PaneLayout {
     constructor() { this.next = 1; this.reset(); }
     reset() { this.maximizedId = null; this.panes = [{ id: 'pane-' + this.next++, type: 'model-view', key: 'main-model', mode: 'docked', column: 0 }]; this.history = [this.panes[0].id]; }
@@ -66,6 +91,6 @@
     maximize(pane) { this.maximizedId = this.maximizedId === pane.id ? null : pane.id; this.select(pane); }
     close(pane) { if (this.maximizedId === pane.id) this.maximizedId = null; this.panes = this.panes.filter(p => p !== pane); this.compact(); this.history = this.history.filter(id => id !== pane.id); if (!this.selected && this.panes.length) this.select(this.panes.at(-1)); }
   }
-  if (typeof module !== 'undefined') module.exports = { PaneLayout };
-  else root.PaneLayout = PaneLayout;
+  if (typeof module !== 'undefined') module.exports = { PaneLayout, defaultRequirementLayout };
+  else { root.PaneLayout = PaneLayout; root.defaultRequirementLayout = defaultRequirementLayout; }
 })(globalThis);

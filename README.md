@@ -23,9 +23,16 @@ view IDs or `{ "type": "validation-evidence", "column": 1, "mode": "docked" }` e
 `viewer_data.json` also supports `req_layouts` keyed by requirement ID. Columns are
 0 (left) and 1 (right); mode can be `docked` or `floating`. Views must correspond to
 that requirement's validation buttons; the 3D viewer and simulation's dependent
-Scopes/Measures panes are also allowed. Without an override, all validation views
-open automatically. Model-driving tools include the original viewer, and any panes
-beyond the four docked slots float.
+Scopes/Measures panes are also allowed. Without an override, the layout prioritizes the validation being reviewed:
+simulation uses a full-height diagram beside the viewer and docked Scopes; build
+and sweep controls sit beside the viewer. Evidence opens automatically when it
+adds details beyond the requirement card (for example, more than eight cases).
+All validation views remain available from the buttons below the requirement's
+result. Model-check requirements open their checks directly. Same-job simulation
+requirements retain the loaded playback. Build requirements resolve their named case
+to the relevant step or unit and frame its parts; aggregate build checks show the
+completed assembly. Missing sweep recordings retain the CAD view and recorded results. Explicit overrides retain their specified
+panes; any panes beyond the four docked slots float.
 
 The workspace keeps the assembly tree on the left and requirements on the right.
 New panes dock by default, with up to four equal panes in a 2×2 grid. Additional
@@ -57,7 +64,8 @@ and scroll position preserved. Confirmation drafts can be copied from
 controls in a compact footer beneath the full-pane model diagram; probing a signal
 opens Scopes. Default scopes follow the inputs and outputs of the current plant,
 including double-click navigation into a node and breadcrumb navigation back out.
-Probe, Inputs, and Outputs are separate scope cards, in that order. Each card can
+Probe, Inputs, and Outputs are separate scope cards, in that order. An empty Probe
+card collapses to a short hint; requirement selection seeds it with the tested signals. Each card can
 pop out into a floating pane; closing that pane returns it to Scopes. The mouse wheel
 scrolls the cards. Left-drag over a plot selects a time range to zoom all plots in
 that card; double-click resets its range. Each input/output unit type has one plot

@@ -7,8 +7,11 @@ window.createScopeCards = function (C, playback, cards, options = {}) {
       height: options.height || 150, scopes: [], probe: name === 'Probe', decorate: view => options.decorate?.(view) || view,
     });
     components[name] = component;
+    const syncEmpty = () => card.classList.toggle('is-empty', name === 'Probe' && !component.probes.length);
+    syncEmpty();
     const root = component.element.shadowRoot, abort = new AbortController();
     const opts = { capture: true, signal: abort.signal };
+    if (name === 'Probe') component.element.shadowRoot.addEventListener('click', () => queueMicrotask(syncEmpty), {signal:abort.signal});
     const style = document.createElement('style');
     style.textContent = '.head h2 { display:none; } .scope-brush { position:absolute; top:8px; bottom:20px; pointer-events:none; background:color-mix(in srgb,var(--accent) 18%,transparent); border:1px solid var(--accent); } canvas { cursor:crosshair; }';
     root.append(style);
@@ -55,7 +58,13 @@ window.createScopeCards = function (C, playback, cards, options = {}) {
     components: Object.values(components), element: options.container,
     show(views) { shown = views; components.Inputs.show(views.filter(v => v.title.startsWith('Inputs'))); components.Outputs.show(views.filter(v => v.title.startsWith('Outputs'))); },
     refresh() { this.show(shown); components.Probe.show([]); },
-    probe(id) { components.Probe.probe(id); },
+    probe(id) { components.Probe.probe(id); cards.Probe.classList.toggle('is-empty', !components.Probe.probes.length); },
+    setProbes(ids) {
+      const wanted = [...new Set(ids)].slice(0, 4);
+      for (const id of components.Probe.probes) if (!wanted.includes(id)) components.Probe.probe(id);
+      for (const id of wanted) if (!components.Probe.probes.includes(id)) components.Probe.probe(id);
+      cards.Probe.classList.toggle('is-empty', !components.Probe.probes.length);
+    },
     get probes() { return components.Probe.probes; },
     get range() { return components.Probe.range; },
     setRange(a, b) { for (const c of Object.values(components)) c.setRange(a, b); },

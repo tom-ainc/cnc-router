@@ -123,7 +123,10 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
           style.textContent += `
             :host { display:block; height:100%; min-height:0; }
             .frame { position:relative; height:100%; display:flex; flex-direction:column; border:0; }
-            .head { flex-shrink:0; }
+            .head { flex-shrink:0; flex-wrap:wrap; gap:6px; }
+            .head nav { flex:1 1 220px; }
+            .head nav button { flex-shrink:0; min-width:max-content; white-space:nowrap; }
+            .head .tools { flex-shrink:0; }
             .selection { position:absolute; left:8px; right:8px; bottom:8px; z-index:2; max-height:35%; overflow:auto; border:1px solid var(--border-control); box-shadow:var(--shadow-sm); }
             .viewport { flex:1; min-height:0; height:auto !important; overflow:hidden; }
             .frame > .muted { display:none; }
@@ -378,11 +381,27 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
         if (!playback) return;
         closeLeaf();
         if (o.path !== undefined) diagram.open(o.path);
-        for (const v of o.probe || []) if (R.signals[v]) scopes.probe(R.signals[v]);
+        const probes = o.probe || [...new Set(CFG.scopeBands(playback.recording, P.validationContext).flatMap(b => b.signals))].slice(0, 4);
+        scopes.setProbes(probes.map(v => R.signals[v] || v).filter(v => playback.recording.recording.series.some(s => s.id === v)));
+        scopes.fit();
         if (o.t != null) {
           playback.pause(); playback.seek(o.t);
           scopes.setRange(Math.max(playback.startTime, o.t - 1.5), Math.min(playback.endTime, o.t + 1.5));
         }
+        // Start at the tested node, rather than an arbitrary corner of a large plant.
+        requestAnimationFrame(() => {
+          if (!diagram || P.selReq !== id) return;
+          applyNodeValidation();
+          const root = diagram.element.shadowRoot, viewport = root.querySelector('.viewport');
+          const probe = probes[0];
+          const parent = diagram.model.blocks.find(b => probe && b.component && probe.startsWith(b.component + '.'));
+          const block = [...root.querySelectorAll('.block')].find(n => probe && (n.dataset.id === 'signal:' + probe || n.dataset.id === parent?.id))
+            || root.querySelector('.block[data-validation-status]');
+          if (!block || !viewport) return;
+          const nodeBox = block.getBoundingClientRect(), viewBox = viewport.getBoundingClientRect();
+          viewport.scrollLeft += nodeBox.left + nodeBox.width / 2 - viewBox.left - viewBox.width / 2;
+          viewport.scrollTop += nodeBox.top + nodeBox.height / 2 - viewBox.top - viewBox.height / 2;
+        });
         $("sim-job").title = `${id}: ${o.why || "this job holds its worst case"}${o.t != null ? `, at ${o.t.toFixed(3)} s` : ""}.`;
       };
       const key = o.job && byKey[o.job] ? o.job : job;

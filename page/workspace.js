@@ -229,11 +229,14 @@
       allowed.add('model-view');
       if (allowed.has('p-sim')) { allowed.add('sim-scopes'); allowed.add('sim-panels'); }
       let entries = Array.isArray(configured) ? configured.map(e => typeof e === 'string' ? { type: e } : e)
-        .filter(e => e && allowed.has(e.type) && views.has(e.type)) : validations.map(([type]) => ({ type }));
+        .filter(e => e && allowed.has(e.type) && views.has(e.type)) : defaultRequirementLayout(validations, P.res[id]);
       entries = entries.filter((e, i) => entries.findIndex(q => q.type === e.type) === i);
       if (!entries.length) entries = [{ type: 'model-view' }];
       if (entries.some(e => driverOf(e.type)) && !entries.some(e => e.type === 'model-view')) entries.unshift({ type: 'model-view' });
-      P.activateTab('p-req'); activeDriver = null; layout.maximizedId = null;
+      const nextDrivers = new Set(entries.map(e => driverOf(e.type)).filter(Boolean));
+      const keepDriver = !Array.isArray(configured) && activeDriver && nextDrivers.size === 1 && nextDrivers.has(activeDriver);
+      if (!keepDriver) { P.activateTab('p-req'); activeDriver = null; }
+      layout.maximizedId = null;
       const previous = [...layout.panes]; layout.panes = []; layout.history = [];
       for (const entry of entries) {
         let slot = layout.add(entry.type, entry.mode === 'floating' ? 'floating' : 'docked');
@@ -249,6 +252,11 @@
       // Apply each view's requirement focus; model-driving tools run last.
       const ordered = [...entries].sort((a, b) => Number(!!driverOf(a.type)) - Number(!!driverOf(b.type)));
       for (const entry of ordered) if (validations.some(([type]) => type === entry.type)) P.openValidation(id, entry.type);
+      if (!validations.length && entries.some(e => e.type === 'model-view')) P.viewReq(id);
+      else if (!Array.isArray(configured) && entries.some(e => e.type === 'p-sim')) {
+        // Requirement navigation resets the camera once, after the new pane sizes exist.
+        P.setView(P.V.viz[id]?.view || 'iso');
+      }
     }
     function button(label, name, click) {
       const b = document.createElement('button'); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.innerHTML = icon(name); b.onclick = click; return b;
