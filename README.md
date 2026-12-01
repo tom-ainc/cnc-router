@@ -1,0 +1,139 @@
+# Horizontal CNC router
+
+The Python tools use [uv](https://docs.astral.sh/uv/) and a pinned Golf nightly
+with the collision and system simulation APIs. The current release is
+`0.1.0.dev20261201013705`. Run commands from the repository root. uv creates
+`.venv` and installs the locked dependencies automatically; no global Golf
+installation or manual `PYTHONPATH` is needed.
+
+```sh
+uv sync --locked
+uv run python tools/serve_simulation.py
+```
+
+Open the URL printed by the server for the viewer. Node.js must also be on
+`PATH` for the JavaScript plant simulation (`page/sim.js`, kept as the parity
+reference) and its tests.
+
+The page opens with only the 3D viewer. Selecting a requirement loads its validation
+views and focuses their relevant evidence. Its layout replaces the previous workspace;
+validation buttons can still open individual views without resetting that layout.
+Requirements may define `extra.pane_layout` (or `pane_layout`) as an ordered array of
+view IDs or `{ "type": "validation-evidence", "column": 1, "mode": "docked" }` entries.
+`viewer_data.json` also supports `req_layouts` keyed by requirement ID. Columns are
+0 (left) and 1 (right); mode can be `docked` or `floating`. Views must correspond to
+that requirement's validation buttons; the 3D viewer and simulation's dependent
+Scopes/Measures panes are also allowed. Without an override, the layout prioritizes the validation being reviewed:
+simulation uses a full-height diagram beside the viewer and docked Scopes; build
+and sweep controls sit beside the viewer. Evidence opens automatically when it
+adds details beyond the requirement card (for example, more than eight cases).
+All validation views remain available from the buttons below the requirement's
+result. Model-check requirements open their checks directly. Same-job simulation
+requirements retain the loaded playback. Build requirements resolve their named case
+to the relevant step or unit and frame its parts; aggregate build checks show the
+completed assembly. Missing sweep recordings retain the CAD view and recorded results. Explicit overrides retain their specified
+panes; any panes beyond the four docked slots float.
+
+The workspace keeps the assembly tree on the left and requirements on the right.
+New panes dock by default, with up to four equal panes in a 2×2 grid. Additional
+panes float. Compact **+** bars immediately split that side with an empty pane. Choose its
+content from the options centred inside it.
+With three panes, the unpaired pane stays full height. Every pane has
+maximize/restore and close controls; docked panes also offer horizontal and vertical
+arrows when an adjacent pane exists. Horizontal arrows move into the opposite
+column when it has space, or swap when it is full; vertical arrows swap. The focus border marks the most recently
+selected pane, including keyboard selection. Maximize temporarily fills the central
+workspace and restores the original layout when toggled again. There is no primary pane.
+Floating headers can be dragged anywhere in the browser; the grip also supports
+arrow keys, and the bottom-right corner resizes the pane.
+The requirements divider is static.
+
+Pane selectors exclude singleton tools already open elsewhere. Choosing another
+3D viewer creates an independent viewer with its own camera and a snapshot of the
+current model state. Build, sweeps and simulation use the original model; when
+needed it opens in a pane without replacing an existing view. Only one of these
+tools drives that model at a time; activate another via its controls or its
+**Activate on model** button. When no panes use a tool, it stops; closing an independent
+viewer disposes its renderer.
+
+Select a requirement to give its details the whole C pane, including every applicable
+validation view, its evidence, and inline confirmation/change controls. The
+**Requirements / R…** breadcrumb returns to the list with its search, grouping,
+and scroll position preserved. Confirmation drafts can be copied from
+**Confirmation reply** below the requirements. Simulation combines the playback
+controls in a compact footer beneath the full-pane model diagram; probing a signal
+opens Scopes. Default scopes follow the inputs and outputs of the current plant,
+including double-click navigation into a node and breadcrumb navigation back out.
+Probe, Inputs, and Outputs are separate scope cards, in that order. An empty Probe
+card collapses to a short hint; requirement selection seeds it with the tested signals. Each card can
+pop out into a floating pane; closing that pane returns it to Scopes. The mouse wheel
+scrolls the cards. Left-drag over a plot selects a time range to zoom all plots in
+that card; double-click resets its range. Each input/output unit type has one plot
+with a separate trace per signal; compatible units are converted to a common axis.
+Explicit probes remain available alongside those defaults. Double-clicking a leaf
+node (including Cutting and Planner reference) opens its recorded expressions and
+Python implementation inside the Simulation pane, with a breadcrumb back to the
+diagram. The regular Inputs and Outputs scope cards follow that selected leaf.
+Path-labelled file nodes open the full source file in the same view. `python3 -m cnc.sim.sources` refreshes the source bundle without rerunning jobs;
+recording generation also refreshes it. Tool-path and magnification controls live in the original 3D viewer’s
+footer while simulation is active, and disappear when that viewer is closed. Model checks and
+sensitivity are accessible from their requirements without loading playback.
+The 3D viewer uses middle-drag to pan and right-drag to rotate. The 2D diagrams
+do not rotate, and suppress the browser context menu on right-click. Both node diagrams
+use middle-drag to pan, the wheel to zoom, and arrow keys to
+pan, and +/− to zoom; **Reset view** restores a readable default scale.
+
+The UI uses golf-live's light/dark report theme with lightly frosted floating
+panes. `pane-glass.js` adapts the vendored Cinema renderer: a screen-space shader
+mask fades grid and B-rep line materials beneath floating panes, leaving faces
+unchanged. Only pane layout/theme changes update its bounds; there is no extra
+render pass or idle rendering loop. Text, controls, and diagram nodes retain
+opaque backing; diagram wires have contrasting halos. If the renderer adapter
+is unavailable, panes fall back to a more opaque background.
+
+Workspace regression checks: `node tests/workspace.test.cjs`.
+
+The Simulation view plays the jobs' Golf system recordings (`page/jobs/`,
+written by `cnc/sim/recording.py` when router.py builds the page) with Cinema
+JS's system components: block diagram, scopes with programmed (dashed) lines and
+requirement limits, measures, event log, and the gantry, Y carriage and Z slide
+moved by the recorded axes, with the tool tip's path and sliders that magnify
+the servo errors and the column's deflection. The page does not run the model.
+To rewrite the recordings without a full router.py run:
+`uv run python tools/sim_recordings.py [job ...]`. The pinned nightly includes
+the required recording API. The assets in `page/cinema/` come from the same release.
+
+Other commands:
+
+```sh
+uv run python tools/check_clearances.py
+uv run python tools/check_clearances.py --write-recordings
+uv run python tools/serve_simulation.py 0 --smoke
+uv run python dev.py
+```
+
+Clearance checks exit nonzero when geometry is obstructed, including contact at
+the initial pose. Recorded playback shows the complete commanded path through
+those contacts for inspection; it does not simulate collision response.
+
+The nightly is pinned by release URL in `pyproject.toml` and hashes in `uv.lock`.
+To upgrade, update both the dependency version and wheel URL, run `uv lock`,
+and verify the clearance checks and native smoke test before accepting the update.
+
+Requirement-specific validation UI is configured with a requirement's `validation_ui`
+(or `extra.validation_ui`), keyed by pane type. `V.req_annotations[id]` is the
+page-level fallback. A configured `pane_layout` entry can also supply `ui`:
+`{type:"sim-scopes", ui:{bands:[{signals:["tip.contour"], min:100, unit:"µm", status:"fail"}]}}`.
+Bands accept optional `min`/`max` bounds, `label`, and `pass`, `warning`, or
+`fail` status; omit a bound for an unbounded region. They apply only to plots
+containing the specified signals, with conversion into the plot's units.
+Without explicit bands, matching requirement limits in the recording produce failure
+regions. Simulation node annotations use the tested signals/plant and requirement
+result; override using `"p-sim":{nodes:[{id:"node-id",status:"warning"}]}`.
+Evidence and the inline source view accept `highlight:["literal text"]`; Evidence also
+emphasizes the result, acceptance limit, and failing cases automatically.
+Changing or clearing the selected requirement refreshes the annotations.
+Components can consume `Page.validationContext`, the `validation` event, or an
+`applyValidation(context)` hook. The vendored Cinema scope renderer has a local
+optional `decorate(view)` hook and unit-aware `bands` rendering; preserve these
+extensions when updating Cinema.

@@ -45,7 +45,7 @@ def mesh_of(p, chord=0.05, angle=10.0):
 _c1 = REF[0] - SP_OFF
 V = PageView("Tilted-bed CNC router · 2400 × 1200",
              "Concept design, bed 10° from vertical, salvaged 9 kW ISO30 spindle on a 240 V 15 A circuit",
-             components=["sim.js", "sim-page.js", "sim-ui.js", "build.js", "flex.js", "confirm.js"], whole="whole machine", bought_word="salvaged")
+             components=["sim-page.js", "sim-ui.js", "build.js", "sweeps.js", "flex.js", "confirm.js"], whole="whole machine", bought_word="salvaged")
 V.update({"tilt": TILT, "h0": H0, "parts": {}, "ranges": {
         "x": [X_TRAVEL[0], X_TRAVEL[1]], "x_work": list(X_WORK), "y": list(Y_WORK), "tip": [TIP_MIN, ZN_MAX - TIP_TO_NOSE]},
      "reeve": REEVE, "cw_ref": REF[1], "pose": list(POSE), "park": [X_TRAVEL[0], Y_WORK[0], ZN_MAX - TIP_TO_NOSE], "viz": {}})
@@ -90,7 +90,7 @@ xs_hi, xs_lo = X_WORK[1], X_TRAVEL[0]
 tip_up, tip_dn = ZN_MAX - TIP_TO_NOSE, TIP_MIN
 top_pt = None
 for xs, ys, tip in poses:   # where the height is reached
-    a = fuse(list(gantry(xs, with_arm=False)) + list(head(xs, ys, tip, zchain=False))).moved(W).bounding_box()
+    a = fuse(list(gantry(xs, with_arm=False)) + list(head(xs, ys, tip, zchain=False))).placed_at([W])[0].bounding_box()
     if a.max()[2] >= zmax - 0.01:
         top_pt = ((a.min()[0] + a.max()[0]) / 2, a.min()[1], a.max()[2]); worst_h = [xs, ys, tip]
 if top_pt is None:
@@ -166,6 +166,13 @@ for _rid in ("R69", "R70", "R71", "R72", "R73", "R74", "R75", "R76", "R77", "R78
 V["viz"] = viz
 V["sim"] = {"params": SIM_P, "results": {j: {k: v for k, v in SIM_R[j].items() if k != "steady"} for j in SIM_JOBS}, "overrun_ok": OVERRUN_OK,
             "verify": SIM_V, "digest": SIM.digest(SIM_P)}
+# the jobs' Golf system recordings, played by page/sim-ui.js with cinema_js's system components (page/jobs)
+from cnc.sim import recording as _simrec
+from cnc.geometry.world import world as _world
+_t_sr = _time.time()
+V["sim"]["recordings"] = _simrec.page_index(_simrec.write_recordings(
+    json.loads(json.dumps(SIM_P)), _simrec.part_transfers(items, _world), "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN)))
+print(f"simulation recordings: {sum(j['bytes'] for j in V['sim']['recordings']['jobs']) / 1e6:.1f} MB in {_time.time() - _t_sr:.0f} s")
 # what each requirement is about, for grouping the list on the page
 V["req_topics"] = {
     "Sheet and travel": ["R1", "R2", "R3", "R4", "R5", "R14"],
@@ -243,4 +250,14 @@ V.diagram({"ZA": (290, 14), "SP": (470, 14), "YC": (290, 90), "ELEC": (104, 112)
 for _z in viz.values():                                     # centres of gravity: head low and head high
     if _z.pop("cg", None):
         _z["marks"] = [[cgs[0], "CG, head low"], [cgs[1], "CG, head high"]]
+# the travel checks' golf Simulation recordings, played back by page/sweeps.js with golf's viewer
+from cnc.system.requirements import SWEEPS
+from cnc.plant_ccd import design_digest
+V["sim"]["cad_digest"] = design_digest()
+_MOVING = {"R11": "gantry and head", "R12": "gantry and head", "R13": "head", "R37": "counterweight",
+           "R39": "Z axis and spindle", "R52": "head", "R54": "held tool"}
+_t_rec = _time.time()
+_mb = V.recordings([dict(req=s["req"], case=s["case"], title=s["text"], moving=_MOVING.get(s["req"], "moving"),
+                         obstruction=s["obstruction"], recording=s["report"].recording(3.0)) for s in SWEEPS], max_mb=None)
+print(f"sweep recordings: {len(V['sims'])} of {len(SWEEPS)}, {_mb:.1f} MB in {_time.time() - _t_rec:.0f} s")
 V.write()                                                   # page/viewer_data.json; report() adds page/data.js

@@ -1,6 +1,6 @@
 """R32, R17-R21, R34-R40: the motor model, axis drives, brake, counterweight and its rope, nut clearances."""
 import math
-from golf_py import Location
+from golf_py import Part
 from se import _shared
 from cnc.params import (
     ACC, BLK_H, BRAKE_T, F_CUT, F_CUT_3PH, F_FEED, F_FEED_3PH, M_CW, M_J, NUT_CLEAR, REEVE, ROPE_D, ROPE_MBL, SHEAVE_D,
@@ -13,7 +13,7 @@ from cnc.geometry.pose import POSE
 from cnc.system.requirements import clear_travel, require
 from cnc.checks.stability import m_gantry, m_y, m_z
 
-v_in = (MOTOR_STEP & MOTOR).volume()
+v_in = Part.intersection(MOTOR_STEP, MOTOR).volume()
 require("R32", "The motor envelope used for clash checks shall contain the 34E1K-120 STEP model", v_in / MOTOR_STEP.volume(), ">=", 0.999, "",
         of=["GAN", "YC"])
 
@@ -89,9 +89,9 @@ rope_t = M_CW * G * math.cos(math.radians(TILT)) / REEVE * 1.3       # 30 % for 
 require("R35", "Counterweight rope: breaking load >= 5 x its working tension", ROPE_MBL / rope_t, ">=", 5.0, "",
         evidence={"tool": "T = m_cw g cos(tilt) / reeving x 1.3", "leaves_out": "fatigue at the sheaves"})
 require("R36", "Sheaves shall be at least 20 rope diameters across, for rope life", SHEAVE_D / ROPE_D, ">=", 20.0, "")
-for ys in (Y_WORK[0], (Y_WORK[0] + Y_WORK[1]) / 2, Y_WORK[1]):
-    require("R37", "The counterweight shall stay inside the column, clear of its walls, caps and the top sheave, over all Y travel",
-            _shared(counterweight(0.0, ys), gantry(0.0)[0]), "<=", 0, "mm^3", case=f"head at y {ys:g}")
+clear_travel("R37", counterweight(0.0, Y_WORK[0]), {"gantry frame": gantry(0.0)[0]},
+             displacement=(0, -(Y_WORK[1] - Y_WORK[0]) / REEVE, 0), tag="whole Y travel",
+             text="The counterweight shall stay inside the column, clear of its walls, caps and the top sheave, over all Y travel")
 # rope from its anchor to the sheave, against everything else
 for ys in (Y_WORK[0], (Y_WORK[0] + Y_WORK[1]) / 2, Y_WORK[1]):
     # up to where it enters the sheave's flanges (the groove is inside the flange envelope modelled)
@@ -104,8 +104,8 @@ for ys in (Y_WORK[0], (Y_WORK[0] + Y_WORK[1]) / 2, Y_WORK[1]):
                 _shared(rope, other), "<=", 0, "mm^3", case=f"head at y {ys:g}: {name}")
 # Z axis (with its nut) against the Y carriage (screw, BK15, BF15, Z motor, belt) over the whole Z stroke
 car, za, spn, _ = head(0.0, POSE[1], TIP_MIN)
-clear_travel("R39", za + spn, {"Y carriage": car}, place=lambda t: Location.translation(0, 0, t * Z_TRAVEL), tag="Z stroke",
-             text="The Z axis and spindle shall clear the Y carriage, Z screw and its supports over the whole Z stroke", steps=7)
+clear_travel("R39", Part.union([za, spn]), {"Y carriage": car}, displacement=(0, 0, Z_TRAVEL), tag="Z stroke",
+             text="The Z axis and spindle shall clear the Y carriage, Z screw and its supports over the whole Z stroke")
 # nut flanges to the faces they pass
 yfl = (YS_X - YN_FL / 2, (Y_RISER + BLK_H) - (YS_X + YN_FL / 2))
 zfl = (ZS_X - ZN_FL / 2, (Z_RISER + BLK_H) - (ZS_X + ZN_FL / 2))

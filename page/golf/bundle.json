@@ -10,7 +10,7 @@
     "bed.rack_bottom.0",
     "bed.rack_top.2"
    ],
-   "sha256": "5aee1c892105f57874dc1b296926a7677c023268b58e13c94b0d7e4eccf42cbf"
+   "sha256": "4d599d0aaa0321474ac4e79e65d4c41258517d848228b829c08ee4522729c240"
   },
   "2": {
    "path": "models/2.golf-transfer.b64.txt",
@@ -82,7 +82,7 @@
     "cabinet_stand.foot_nut_front",
     "tool"
    ],
-   "sha256": "de77db8972adcec097aedcf3792e6c7513427e97a182cbad7e9fb0b9aa003e18"
+   "sha256": "504b869572ecc5e7611b264baf51447e1ae7b1ca7b3c69f668b69f6e5eea7ba9"
   },
   "3": {
    "path": "models/3.golf-transfer.b64.txt",
@@ -154,7 +154,7 @@
     "floor_frame.foot_nut_3_1",
     "cabinet_stand.foot_nut_rear"
    ],
-   "sha256": "5421e4807def1175fdd9aa9cbaed7c3f4527ccc03e645069f03e520a24c1e4e8"
+   "sha256": "55428d10215feccf4939dd6e8ccfaae427f34a1ba83a52703c4ff44db382a4e2"
   },
   "4": {
    "path": "models/4.golf-transfer.b64.txt",
@@ -229,7 +229,7 @@
     "floor_frame.foot_nut_4_0",
     "gantry_drives.x_shaft_bottom"
    ],
-   "sha256": "5895cd974834626d713dddb747b8a7876ad1b2c3a7e38cd34d2aa6f49d8d87f1"
+   "sha256": "633ac93bbe8cbf1eb7fe9e4daa060847318e6f932e443873c8d1df81c2ec7991"
   },
   "5": {
    "path": "models/5.golf-transfer.b64.txt",
@@ -305,7 +305,7 @@
     "floor_frame.foot_nut_4_1",
     "gantry_drives.x_shaft_top"
    ],
-   "sha256": "e3b4a939339553949547a3be26e90dbb44f5f635a705c56091343443f3193fc7"
+   "sha256": "e62e917a9ed8cd3f09f252f098c3770ec7d7b879891ab4a5d6c6b6829b1bad18"
   }
  }
 }

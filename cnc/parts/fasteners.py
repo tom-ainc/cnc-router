@@ -88,8 +88,8 @@ def choose_length(grip, need, depth=None, kind="SHCS", nut_h=0.0, csk=0.0):
 # ------------------------------------------------------------------ solids, for the checks and the viewer
 def _along(p, d, r, a0, a1):
     """Cylinder of radius r on the line p + t d, t from a0 to a1."""
-    c = Part.cylinder(r, a1 - a0).moved(Location.translation(0, 0, (a0 + a1) / 2))
-    return c.moved(_frame(p, d))
+    c = Part.cylinder(r, a1 - a0).placed_at([Location.translation(0, 0, (a0 + a1) / 2)])[0]
+    return c.placed_at([_frame(p, d)])[0]
 
 
 def _frame(p, d):
@@ -125,7 +125,7 @@ def seat(p, d, f):
         D = 2.0 * f["d"]
     if f["type"] == "SET" or D <= f["d"] + 1.6:
         return None
-    return _along(p, d, D / 2 - 0.3, 0.05, 0.4) - _along(p, d, f["d"] / 2 + 0.5, -1, 1)
+    return Part.difference(_along(p, d, D / 2 - 0.3, 0.05, 0.4), [_along(p, d, f["d"] / 2 + 0.5, -1, 1)])
 
 
 def nut(p, d, f, grip):

@@ -1,0 +1,163 @@
+/* Copyright (C) 2026 Admix Pty. Ltd.
+SPDX-License-Identifier: MIT OR Apache-2.0
+Theme tokens shared with golf-live's report-style.css / Cinema REPORT_THEMES.
+Workspace-specific rules below keep the existing layout and interactions. */
+:root {
+  color-scheme: light;
+  --paper: #fffcf5;
+  --ink: #16181c;
+  --surface: #fffcf5;                    /* no white cards: depth comes from linework */
+  --surface-raised: #f2efe9;             /* ink 5% into paper */
+  --surface-hover: #eceae4;              /* ink 7% */
+  --text: #16181c;
+  --text-muted: #5e5e5f;                 /* ink 65%: 5.44:1 on paper */
+  --border-row: #dfddd8;                 /* ink 12%: decorative only, 1.28:1 */
+  --border-panel: #bebcb9;               /* ink 25%: decorative only, 1.72:1 */
+  --border-control: #808080;             /* ink 50%: 3.38:1, anything operable */
+  --primary: #1b1fe6;                    /* electric: 8.59:1, safe as text and fill */
+  --primary-hover: #1418b8;
+  --on-primary: #fffcf5;
+  --selection: #e9eef7;                  /* never the only cue for a selected state */
+  --signal: #ff4d00;                     /* 3.25:1 on paper: fills and marks only in light */
+  --annotation: #b8410a;                 /* dimension lines, measurement labels */
+  --pass-fill: #34d399;  --pass: #0b5c43;   /* *-fill are backgrounds with ink on top; */
+  --watch-fill: #fbbf24; --watch: #7a5000;  /* the bare name is the text-on-paper colour */
+  --flag-fill: #d92b3f;  --flag: #8e1b2c;
+  --on-fill: #16181c;
+  --grid-line: rgb(27 31 230 / 5%);
+  --shadow: 2px 2px 0 0 #525355;         /* hard offset, zero blur; ink 70% into paper */
+  --shadow-sm: 1px 1px 0 0 #525355;
+  --viewer: #f2efe9;
+
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+  --text-micro: 0.594rem;                /* 9.5px floor for uppercase mono microlabels */
+  --text-xs: 0.75rem; --text-sm: 0.8125rem; --text-base: 0.9375rem;
+  --text-lg: 1.0625rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 2.25rem;
+  --tracking-tight: -0.02em; --tracking-micro: 0.12em;
+  --border-width: 1.5px; --border-hair: 1px; --border-divider: 2px; --border-selected: 3px;
+  --space-xs: 0.375rem; --space-sm: 0.5rem; --space-md: 0.75rem; --space-lg: 1rem;
+  --space-xl: 1.5rem; --space-2xl: 2rem; --space-section: 3.5rem;
+  --motion: 180ms; --ease: cubic-bezier(0.2, 0, 0.2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #111216; --ink: #f6f0e2;
+    --surface: #181a20; --surface-raised: #20232a; --surface-hover: #262a32;
+    --text: #f6f0e2; --text-muted: #b7b1a5;
+    --border-row: #2b2f37; --border-panel: #454954; --border-control: #727783;
+    --primary: #8a91ff; --primary-hover: #a5aaff; --on-primary: #111216;
+    --selection: #1f2231;
+    --annotation: #f2914a;                 /* signal orange is text-safe in dark (5.63:1) */
+    --pass-fill: #49d8a3; --pass: #49d8a3; --watch-fill: #f5c451; --watch: #f5c451;
+    --flag-fill: #ff7474; --flag: #ff7474; --on-fill: #111216;
+    --grid-line: rgb(138 145 255 / 8%);
+    --shadow: 2px 2px 0 0 #4c4b4b; --shadow-sm: 1px 1px 0 0 #4c4b4b;   /* lighter than canvas */
+    --viewer: #181a20;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #111216; --ink: #f6f0e2;
+  --surface: #181a20; --surface-raised: #20232a; --surface-hover: #262a32;
+  --text: #f6f0e2; --text-muted: #b7b1a5;
+  --border-row: #2b2f37; --border-panel: #454954; --border-control: #727783;
+  --primary: #8a91ff; --primary-hover: #a5aaff; --on-primary: #111216;
+  --selection: #1f2231;
+  --annotation: #f2914a;
+  --pass-fill: #49d8a3; --pass: #49d8a3; --watch-fill: #f5c451; --watch: #f5c451;
+  --flag-fill: #ff7474; --flag: #ff7474; --on-fill: #111216;
+  --grid-line: rgb(138 145 255 / 8%);
+  --shadow: 2px 2px 0 0 #4c4b4b; --shadow-sm: 1px 1px 0 0 #4c4b4b;
+  --viewer: #181a20;
+}
+
+
+:root {
+  --bg: var(--paper);
+  --panel: var(--surface);
+  --muted: var(--text-muted);
+  --line: var(--border-row);
+  --accent: var(--primary);
+  --accent-soft: var(--selection);
+  --fail: var(--flag);
+  --open: var(--watch);
+  --pass-bg: var(--surface);
+  --fail-bg: var(--surface);
+  --open-bg: var(--surface);
+  --font-body: var(--font-display);
+}
+body { font-family: var(--font-display); font-synthesis: none; }
+h1, h2, h3 { font-weight: 700; letter-spacing: var(--tracking-tight); }
+.app-header { min-height: 60px; padding: 10px 22px; border-bottom-color: var(--border-control); background: var(--paper); }
+.brand { font-size: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.brand span { color: var(--primary); }
+.app-header h1 { font-size: 15px; }
+.app-header .sub { font-size: 11px; }
+.panel-heading { font-size: 13px; border-bottom-color: var(--border-panel); }
+.eyebrow, .section-h, .stat .k { font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+.eyebrow { color: var(--primary); }
+.navigator, .requirements-divider { border-color: var(--border-panel); }
+.requirements-divider { background: var(--border-panel); }
+.view-heading { min-height: 46px; border-bottom-color: var(--border-control); background: var(--paper); }
+.floating-heading { min-height: 40px; background: var(--paper); border-bottom-color: var(--border-control); }
+:root body :is(button, select, textarea, input:not([type=range]):not([type=checkbox])) {
+  border-radius: 0 !important;
+  font-family: var(--font-display);
+  border-color: var(--border-control);
+  color: var(--text);
+  background-color: var(--surface);
+}
+:root body button { transition: background-color 150ms, border-color 150ms; }
+:root body button:hover { background-color: var(--surface-hover); border-color: var(--primary); }
+:root body :is(button, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+:root body button:disabled { opacity: .5; cursor: default; }
+.header-actions button { border: 1px solid var(--border-control); min-width: 30px; min-height: 30px; }
+.view-heading select, .floating-heading select { border: 0; font-size: 12px; font-weight: 500; }
+.viewbar button, .ctl button { min-height: 30px; padding: 5px 10px; box-shadow: var(--shadow-sm); }
+:root .pill { border: 1px solid currentColor; border-radius: 0; background: transparent; font-family: var(--font-mono); font-weight: 500; font-size: 9.5px; letter-spacing: .025em; padding: 2px 5px; }
+:root .chip { border-color: var(--border-control); border-radius: 0; }
+.grp { background: var(--surface-raised); border-bottom-color: var(--border-panel); }
+.grp .gn { font-family: var(--font-display); font-size: 12px; }
+.req:hover, .node:hover { background: var(--surface-hover); }
+.req.sel, .node.sel { background: var(--selection); }
+.req.sel { border-left-color: var(--primary); }
+.workspace-tools .tabs button[aria-selected=true] { background: var(--selection); color: var(--primary); box-shadow: inset 3px 0 var(--primary); }
+:root .focus-note { border-radius: 0; border-color: var(--border-control); border-left-color: var(--primary); box-shadow: var(--shadow-sm); }
+:root .dim-label, :root #hover { border-radius: 0; }
+:root .bar, :root .bar i { border-radius: 0; }
+.ctl { border-top-color: var(--border-panel); }
+.ctl input[type=range] { accent-color: var(--primary); }
+@media (max-width: 800px) { .app-header { padding: 10px 12px; } .brand { font-size: 12px; letter-spacing: .08em; } }
+@media (prefers-reduced-motion: reduce) { :root body button { transition: none; } }
+
+/* Readable controls on lightly frosted panes. Opaque backing is local to text,
+   diagrams' nodes and input controls; broad surfaces keep the model visible. */
+:root { --pane-glass: color-mix(in srgb, var(--paper) 28%, transparent); --pane-reading: color-mix(in srgb, var(--paper) 92%, transparent); }
+.b-pane { background: var(--pane-glass); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.b-pane.is-docked { background: var(--surface); backdrop-filter: none; }
+:root .floating-heading { background: var(--pane-reading); }
+:root body .floating-heading select, :root body .view-heading select { border: 1px solid var(--border-control); background: var(--surface-raised); min-height: 28px; padding: 4px 7px; }
+:root .b-pane .pane-body, :root .b-pane .pane-body > .pane, :root .b-pane #dg, :root .b-pane #sim-diag, :root .b-pane #sim-scopes, :root .b-pane #sim-panels { background: transparent; }
+.b-pane .dg-node rect:first-of-type, .b-pane .dg-ext rect { fill: var(--paper); stroke: var(--border-control); }
+#dg-svg .dg-frame { stroke: var(--muted); }
+#dg-svg .dg-link line:not(.hit) { paint-order: stroke; filter: drop-shadow(0 1px 0 var(--paper)) drop-shadow(0 -1px 0 var(--paper)); }
+#dg-svg text { paint-order: stroke; stroke: var(--paper); stroke-width: 2px; stroke-linejoin: round; }
+#dg-svg .dg-node.faint, #dg-svg .dg-ext.faint, #dg-svg .dg-link.faint { opacity: .65; }
+#dg-svg .dg-node.unbuilt { opacity: .45; }
+.b-pane :is(.step, .item, .stat, .sw-head, .sw-req, .evidence-heading, .evidence-view dl, .evidence-view table) { background: var(--pane-reading); }
+.b-pane :is(.asm-bar, .sim-bar, .reqbar, .dg-head, .sim-reqs, .sim-foot) { background: var(--pane-reading); }
+:root .b-pane .step.sel { background: color-mix(in srgb, var(--selection) 95%, transparent); }
+:root body .pane-body [hidden] { display: none !important; }
+.glass-fallback .b-pane { background: var(--pane-reading); }
+@supports not (backdrop-filter: blur(3px)) { .b-pane { background: var(--pane-reading); } }
+
+/* Choice states follow the shared control reset so its specificity cannot hide them. */
+:root body .pane-choices button:hover,
+:root body .pane-choices button:focus-visible { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+:root body .pane-choices button:active { background: var(--accent); color: var(--on-primary); }
+
+:root body #sim-traces[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-primary); }
+:root body #sim-traces[aria-pressed="false"] { background: var(--surface); border-color: var(--border-control); color: var(--muted); }
+:root body #sim-traces:hover { box-shadow: inset 0 0 0 1px currentColor; }

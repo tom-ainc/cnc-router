@@ -1,0 +1,41 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.pyright/
+.coverage
+.coverage.*
+htmlcov/
+
+# JavaScript dependencies and test output
+node_modules/
+playwright-report/
+test-results/
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+!.env.*.example
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Local Jujutsu workspace metadata
+.jj/
+
+# Temporary files written by sensitivity.py and tools/sim_recordings.py
+/.sweep_params.json
+/page/viewer_data.json.tmp
+
+# Golf system recordings, written by tools/sim_recordings.py or the page build
+/page/jobs/
+
+# Generated clearance recordings and shared part data
+/page/sims/

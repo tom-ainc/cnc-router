@@ -1,0 +1,161 @@
+{
+  "date": "2026-12-01",
+  "cpu": "AMD Ryzen 9 3950X 16-Core Processor",
+  "metadata": {
+    "parameters_sha256": "ee6791e0b2a9f88650d145df0962f7fea53503098f604ecb04b9ab81698a3c21",
+    "js_sha256": "89c645b18e4d3db4d0cc4c78dbd298f45189eba186ab0512d292c6b2ee644232",
+    "extension_sha256": "b5d9c6a486ec13d2eadb76942077566f10c61bbdbe2aeb11e8feb423352bbe24",
+    "python": "3.13.12",
+    "node": "v24.14.1",
+    "timestep": 0.0001,
+    "router_commit": "26bd131b",
+    "golf_commit": "2db1c87d",
+    "processes": 1,
+    "ccd": false,
+    "failure_timing": "js"
+  },
+  "scope": "Six plant jobs, sequential; includes model construction, compilation, operating point, stepping, measures, process startup and writing result JSON. Excludes CCD, verify(), recording export, CAD construction and browser rendering.",
+  "baseline": "Router page/sim.js plant used by cnc/simulation.py alongside its pinned nightly API.",
+  "warmup_runs_per_implementation": 1,
+  "measured_runs_per_implementation": 5,
+  "simulated_seconds": 360.327598830484,
+  "speedup": 3.6127554445201513,
+  "wall_time_reduction_percent": 72.32029636778195,
+  "timings": [
+    {
+      "command": "Router JS plant",
+      "mean": 47.3216281888,
+      "stddev": 2.7724174602178375,
+      "median": 46.620126211,
+      "user": 47.910139599999994,
+      "system": 0.21456999999999998,
+      "min": 45.032790286,
+      "max": 52.108954078,
+      "times": [
+        52.108954078,
+        46.620126211,
+        46.913666426,
+        45.032790286,
+        45.932603943
+      ],
+      "memory_usage_byte": [
+        187031552,
+        187031552,
+        201748480,
+        201748480,
+        201748480
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "command": "golf_simulation_system release",
+      "mean": 13.098486436599998,
+      "stddev": 0.0422910651425669,
+      "median": 13.102038804,
+      "user": 13.008066999999997,
+      "system": 0.0341262,
+      "min": 13.046333176,
+      "max": 13.162036256,
+      "times": [
+        13.102657576,
+        13.162036256,
+        13.102038804,
+        13.079366371,
+        13.046333176
+      ],
+      "memory_usage_byte": [
+        201748480,
+        201748480,
+        201748480,
+        201748480,
+        201748480
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "parity": {
+    "rapids": {
+      "checks": 40,
+      "failures": [],
+      "complete": true,
+      "steps": 542735,
+      "simulated_s": 54.273450349035215,
+      "contour_um": {
+        "rust": 0.0,
+        "js": 0
+      }
+    },
+    "profile": {
+      "checks": 36,
+      "failures": [],
+      "complete": true,
+      "steps": 1487526,
+      "simulated_s": 148.7525471640474,
+      "contour_um": {
+        "rust": 93.51413202996274,
+        "js": 93.5046658981365
+      }
+    },
+    "pocket": {
+      "checks": 36,
+      "failures": [],
+      "complete": true,
+      "steps": 922026,
+      "simulated_s": 92.20252495497134,
+      "contour_um": {
+        "rust": 44.14182124590235,
+        "js": 44.14702070636029
+      }
+    },
+    "toolchange": {
+      "checks": 38,
+      "failures": [],
+      "complete": true,
+      "steps": 364498,
+      "simulated_s": 36.449743029096716,
+      "contour_um": {
+        "rust": 0.0,
+        "js": 0
+      }
+    },
+    "pfail": {
+      "checks": 66,
+      "failures": [],
+      "complete": true,
+      "steps": 143250,
+      "simulated_s": 14.324666666666666,
+      "contour_um": {
+        "rust": 0.0,
+        "js": 0
+      }
+    },
+    "pfail_drop": {
+      "checks": 66,
+      "failures": [],
+      "complete": true,
+      "steps": 143247,
+      "simulated_s": 14.324666666666666,
+      "contour_um": {
+        "rust": 0.0,
+        "js": 0
+      }
+    }
+  },
+  "runners": {
+    "javascript": "const fs = require('node:fs');\nconst root = '/home/user/cad/horizontal-cnc-router';\nconst sim = require(root + '/page/sim.js');\nconst params = JSON.parse(fs.readFileSync(root + '/sim_params.json', 'utf8'));\nconst results = sim.runAll(params);\nfs.writeFileSync('/tmp/router-sim-comparison/javascript-results.json', JSON.stringify(results));\nconsole.log(JSON.stringify({jobs:Object.keys(results), simulatedSeconds:Object.values(results).reduce((s,r)=>s+r.T,0), timestep:params.dt}));\n",
+    "rust": "import json\nimport sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, '/home/user/cad/horizontal-cnc-router')\nsys.path.insert(0, '/tmp/router-sim-comparison')\nimport golf_py\nfrom cnc.sim import params, run\nassert golf_py.__file__.startswith('/tmp/router-sim-comparison/'), golf_py.__file__\nresults = run.run_all(params.load(), processes=1, fail_timing='js')\nwith open('/tmp/router-sim-comparison/rust-results.json', 'w') as out:\n    json.dump(results, out)\nprint(json.dumps({'extension':golf_py.__file__, 'jobs':[k for k in results if not k.startswith('_')], 'wall_ms':results['_ms'], 'steps':sum(r['golf']['steps'] for k,r in results.items() if not k.startswith('_'))}))\n"
+  },
+  "validation": "tests.test_sim_jobs.comparisons, fail_comparisons and failing applied to fresh outputs; all 282 comparisons pass existing tolerances."
+}

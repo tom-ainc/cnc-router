@@ -14,6 +14,7 @@
   const comp = { id: "build", tab: "Build", pane: "p-asm", tabId: "t-asm", after: "p-req", drives: true };
   Page.component(comp);
   Page.style(`
+body.build-mode #ctl { display:none; }
 .asm-bar { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 14px; display: grid; gap: 6px; }
 .asm-bar .row2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .asm-bar button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
@@ -100,6 +101,33 @@
   const lerp3 = (a, b, t) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t);
   const scale3 = (a, s) => a.map(v => v * s);
   let building = false, stepIx = 0, buildT = 1, buildAnim = null, playing = null;
+  function requirementStep(caseName) {
+    let index = asmSteps.findIndex(s => caseName.startsWith(s.id + ' '));
+    if (index >= 0) return {index, overview:false};
+    const unit = caseName.split(':')[0].trim();
+    if (unit) {
+      index = asmSteps.findIndex(s => s.moves === unit);
+      if (index < 0) index = asmSteps.findIndex(s => s.adds.some(n => n === unit || n.startsWith(unit + '.')));
+    }
+    return index >= 0 ? {index, overview:false} : {index:asmSteps.length - 1, overview:true};
+  }
+  function frameStep(whole = false) {
+    const visible = Object.values(items).filter(it => it.vis && it.inst);
+    const hot = visible.filter(it => it.hot);
+    const framed = whole || !hot.length ? visible : hot;
+    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (const it of framed) {
+      const b = it.inst.bounds();
+      if (!b || !b.min.every(Number.isFinite) || !b.max.every(Number.isFinite)) continue;
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], b.min[k]); max[k] = Math.max(max[k], b.max[k]); }
+    }
+    if (!min.every(Number.isFinite)) return;
+    // Bounds include assembly staging offsets. Padding leaves small fasteners legible.
+    const pad = Math.max(30, Math.hypot(...max.map((v,k) => v-min[k])) * .06);
+    const bounds = {min:min.map(v=>v-pad), max:max.map(v=>v+pad)};
+    P.setView('iso');
+    P.viewer.camera.fit({bounds:()=>bounds});
+  }
   function caseStatus(st) {
     const out = [];
     for (const r of S.results) for (const c of r.cases || []) if (c.case && c.case.startsWith(st.id + " ")) out.push({ req: r.requirement, ...c });
@@ -147,20 +175,23 @@
   function enterBuild() {
     if (building) return;
     building = true; P.driver = "build"; clearAnnot(); P.selReq = null;
+    document.body.classList.add("build-mode");
     document.querySelectorAll(".req").forEach(el => el.classList.remove("sel"));
     goStep(stepIx, false);
   }
   function exitBuild() {
     if (!building) return;
     building = false; P.driver = null; stopPlay(); buildAnim = null;
+    document.body.classList.remove("build-mode");
     for (const n of Object.keys(items)) setItem(n, { visible: true, offset: [0, 0, 0] });
     highlight(null); P.note(null);
   }
-  function goStep(i, animate = true) {
+  function goStep(i, animate = true, frame = false) {
     stepIx = Math.max(0, Math.min(asmSteps.length - 1, i));
     const st = asmSteps[stepIx];
     const p = st.pose || ASM.pose;
-    animateTo(p, animate ? 700 : 1);
+    const selected = stepIx;
+    animateTo(p, animate ? 700 : 1, frame ? () => { if (building && stepIx === selected) frameStep(frame === 'all'); } : undefined);
     const t0 = performance.now(), ms = st.moves ? 2200 : 1300;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     buildT = animate && !reduce ? 0 : 1;
@@ -223,7 +254,7 @@
     $("asm-prev").onclick = () => { stopPlay(); goStep(stepIx - 1); };
     $("asm-next").onclick = () => { stopPlay(); goStep(stepIx + 1); };
     $("asm-play").onclick = play;
-    $("asm-exit").onclick = () => { exitBuild(); showTab("p-req"); };
+    $("asm-exit").onclick = () => { exitBuild(); P.workspace?.stopDriver(); };
     $("asm-slider").addEventListener("input", e => { stopPlay(); goStep(+e.target.value, false); });
     $("p-asm").querySelectorAll(".step").forEach(el => {
       el.addEventListener("click", () => { stopPlay(); goStep(+el.dataset.ix); });
@@ -272,8 +303,9 @@
     claimsReq: (id) => !!(V.viz[id] && V.viz[id].build) && asmSteps.length > 0,
     focusReq(id) {
       const c = (P.res[id] || {}).case || "";
-      const j = asmSteps.findIndex(s => c.startsWith(s.id + " "));
-      if (j >= 0) goStep(j);
+      const target = requirementStep(c);
+      stopPlay();
+      if (target.index >= 0) goStep(target.index, false, target.overview ? 'all' : true);
     },
     filterLabel(f) { const k = stepNodes.filter(s => [...f.nodes].some(x => s.has(x))).length; return `${k} of ${asmSteps.length} build steps`; },
   });

@@ -6,14 +6,14 @@ from cnc.geometry.shapes import box, fuse
 from cnc.geometry.bed import BED_BACK, bed
 
 LIFT_PROBE = Location.about(Axis.X, 90 - TILT)
-_low = bed.fork().moved(LIFT_PROBE).bounding_box().min()[2]
+_low = bed.fork().placed_at([LIFT_PROBE])[0].bounding_box().min()[2]
 H0 = FOOT_H + BASE_H - _low            # lift so the bed's lowest edge sits on the floor frame (R11 checks the gantry clears it)
 W = Location.translation(0, 0, H0) * LIFT_PROBE
 
 
 def world(p):
-    """A copy of p placed in the world (golf's named edits change their part, so move a fork)."""
-    return p.fork().moved(W)
+    """A copy of p placed in the world."""
+    return p.fork().placed_at([W])[0]
 
 
 def wpt(x, y, z):
@@ -49,9 +49,9 @@ for x in xs_legs:
     b = (x, back_hi[1], back_hi[2])
     L = math.dist(a, b)
     ang = math.degrees(math.atan2(b[2] - a[2], b[1] - a[1]))
-    s = Part.cuboid(58, L + 120, 58).moved(Location.about(Axis.X, ang))
-    s = s.moved(Location.translation(x, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2))
-    s = s - box(x - 100, x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1 - 0.3)              # ends cut to fit (as the detail)
-    struts.append(s - world(box(X_BED[0] - 10, X_BED[1] + 10, Y_RT - 400, Y_RT + 400, BED_BACK + 0.3, BED_BACK + 500)))
+    s = Part.cuboid(58, L + 120, 58).placed_at([Location.about(Axis.X, ang)])[0]
+    s = s.placed_at([Location.translation(x, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)])[0]
+    s = Part.difference(s, [box(x - 100, x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1 - 0.3)])              # ends cut to fit (as the detail)
+    struts.append(Part.difference(s, [world(box(X_BED[0] - 10, X_BED[1] + 10, Y_RT - 400, Y_RT + 400, BED_BACK + 0.3, BED_BACK + 500))]))
 base = fuse(base_parts + saddles + struts)
 feet = fuse(feet)

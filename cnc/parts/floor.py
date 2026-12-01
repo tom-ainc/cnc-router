@@ -1,6 +1,6 @@
 """The floor frame in detail: rails, cross members, outriggers, rear posts and levelling feet (world frame)."""
 import math
-from golf_py import Axis, Location
+from golf_py import Axis, Location, Part
 from cnc.parts import detail as D
 from cnc.params import FOOT_H, X_BED, Y_RT
 from cnc.geometry.shapes import box
@@ -29,10 +29,10 @@ for _i, _x in enumerate(xs_legs):
     _b = (_x, back_hi[1], back_hi[2])
     _L = math.dist(_a, _b)
     _ang = math.degrees(math.atan2(_b[2] - _a[2], _b[1] - _a[1]))
-    _post = D.rhs("y", -29, 29, -_L / 2 - 60, _L / 2 + 60, -29, 29, 4.0).moved(Location.about(Axis.X, _ang)).moved(Location.translation(_x, (_a[1] + _b[1]) / 2, (_a[2] + _b[2]) / 2))
+    _post = D.rhs("y", -29, 29, -_L / 2 - 60, _L / 2 + 60, -29, 29, 4.0).placed_at([Location.about(Axis.X, _ang)])[0].placed_at([Location.translation(_x, (_a[1] + _b[1]) / 2, (_a[2] + _b[2]) / 2)])[0]
     # ends cut to fit: on the rear rail's top face, and on the top beam's back face
-    _post = _post - box(_x - 100, _x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1)
-    _post = _post - world(box(X_BED[0] - 10, X_BED[1] + 10, Y_RT - 400, Y_RT + 400, BED_BACK, BED_BACK + 500))
+    _post = Part.difference(_post, [box(_x - 100, _x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1)])
+    _post = Part.difference(_post, [world(box(X_BED[0] - 10, X_BED[1] + 10, Y_RT - 400, Y_RT + 400, BED_BACK, BED_BACK + 500))])
     floor_items.append(D.item(f"floor_frame.rear_post_{_i}", _post, "steel", "made", "SHS 60x60x4 (58 modelled), ends cut to fit, welded", "world"))
     D.weld(f"floor_frame.rear_post_{_i}_rail", "F04", f"floor_frame.rear_post_{_i}", "floor_frame.rear_rail", "fillet all round")
     D.weld(f"floor_frame.rear_post_{_i}_bed", "B06", f"floor_frame.rear_post_{_i}", "bed.rail_beam_top", "fillet all round")

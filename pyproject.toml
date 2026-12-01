@@ -1,0 +1,14 @@
+[project]
+name = "horizontal-cnc-router"
+version = "0.1.0"
+description = "Router CAD, clearance checks, and plant simulation"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "design-once==0.1.0.dev20261201013705",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+design-once = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once-0.1.0.dev20261201013705-py3-none-any.whl" }

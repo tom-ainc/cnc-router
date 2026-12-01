@@ -10,7 +10,7 @@ poses = [(xs, ys, tip) for xs in (X_TRAVEL[0], X_WORK[1]) for ys in Y_WORK for t
 fixed_parts_w = [bed_w, world(substrate), world(spoil), world(rail_b), world(rail_t), world(rack_b), world(rack_t), world(atc), world(xchain), base, feet]
 zmax, ymin, ymax = -1e9, 1e9, -1e9
 for xs, ys, tip in poses:
-    a = fuse(list(gantry(xs, with_arm=False)) + list(head(xs, ys, tip, zchain=False))).moved(W)   # (the chains are measured below)
+    a = fuse(list(gantry(xs, with_arm=False)) + list(head(xs, ys, tip, zchain=False))).placed_at([W])[0]   # (the chains are measured below)
     b = a.bounding_box()
     zmax = max(zmax, b.max()[2]); ymin = min(ymin, b.min()[1]); ymax = max(ymax, b.max()[1])
 fb = Bounds(fixed_parts_w)
@@ -18,8 +18,8 @@ fb_h = Bounds([p for p in fixed_parts_w if p is not fixed_parts_w[8]])          
 zmax = max(zmax, fb_h.max()[2]); ymin_all = min(ymin, fb.min()[1]); ymax_all = max(ymax, fb.max()[1])
 require("R6", "The machine shall be no taller than 1800 mm in any pose (the X and Z cable chains and their brackets excepted)", zmax, "<=", H_MAX, "mm")
 CEILING = 2400.0
-z_chain_top = max(fb.max()[2], max(gantry(xs)[0].moved(W).bounding_box().max()[2] for xs in X_TRAVEL))
-z_zchain_top = max(head(xs, Y_WORK[1], tip)[0].moved(W).bounding_box().max()[2] for xs in X_TRAVEL for tip in (TIP_MIN, ZN_MAX - TIP_TO_NOSE))
+z_chain_top = max(fb.max()[2], max(gantry(xs)[0].placed_at([W])[0].bounding_box().max()[2] for xs in X_TRAVEL))
+z_zchain_top = max(head(xs, Y_WORK[1], tip)[0].placed_at([W])[0].bounding_box().max()[2] for xs in X_TRAVEL for tip in (TIP_MIN, ZN_MAX - TIP_TO_NOSE))
 require("R56", "The X and Z cable chains and their brackets shall clear a 2400 mm ceiling by 100 mm", max(z_chain_top, z_zchain_top), "<=", CEILING - 100, "mm")
 floor_b = fuse([base, feet]).bounding_box()
 require("R7", "The floor frame shall be no deeper than 1000 mm front to back",

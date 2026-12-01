@@ -90,6 +90,7 @@
         v[b.oi[0]] = b.x;
       }
       this.t += dt;
+      if (this.ccd) this.ccd.sample();
     }
     get(name) { return this.v[this.index.get(name)]; }
   }
@@ -483,6 +484,14 @@
         return [(aux / PW.pf_aux + vfd / PW.pf_vfd) / PW.mains_v, aux + vfd];
       } });
 
+    // Golf CCD observes the actual rigid-axis states, not planner/reference poses.
+    // Its asynchronous native backend never supplies invented contact forces.
+    M.sys("ccd", "Golf CCD", "top", [620, 280]);
+    M.add("ccd", { id: "native", type: "fcn", label: "Golf surface CCD", sub: "actual CAD • contact observer",
+      pos: [220, 100], size: [180, 80], in: ["X.x", "Y.x", "Z.x", "ref.cut"],
+      out: ["ccd.available", "ccd.checked_until", "ccd.contacts"], units: ["", "s", ""],
+      f: (u, m) => [m.ccd ? (m.ccd.error ? -1 : 1) : 0, m.ccd?.checkedUntil || 0, m.ccd?.contacts.length || 0] });
+
     // ---- top level: the subsystems, as Simulink draws them
     const top = (id, child, label, pos, size) => M.add("top", { id, type: "sub", child, label, pos, size: size || [150, 70] });
     top("plan", "plan", "Planner", [40, 190], [130, 130]);
@@ -494,6 +503,7 @@
     top("struct", "struct", "Structure", [520, 110], [150, 70]);
     top("tip", "tip", "Tool tip", [760, 60], [130, 70]);
     top("power", "power", "Power", [760, 300], [130, 90]);
+    top("ccd", "ccd", "Golf CCD", [520, 15], [150, 65]);
     M.add("top", { id: "scope", type: "scope", label: "Scopes", pos: [790, 190], size: [80, 56], in: ["tip.contour", "pw.I_mains"] });
     // where each block sits in its diagram: [x, y, w, h] (the axes share one layout, as do the four supplies)
     for (const b of M.blocks) {
@@ -530,6 +540,74 @@
     M.v[M.index.get("cw.T")] = P.axes.Y.cw.T0;
     return { M, job, T: M.planner.plan.T + 0.6 };
   }
+  // One observer block shared by browser playback and headless tests. Every
+  // solver segment is sent; batching changes transport cost, not CCD coverage.
+  function attachCCD(M, backend, batchSize = 500) {
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 4999) throw new Error("Invalid CCD batch size");
+    const block = { pending: null, error: null, checkedUntil: 0, contacts: [], buffer: [], cancelled: false,
+      cancel() { this.cancelled = true; this.buffer.length = 0; backend.cancel?.(); },
+      sample() {
+        if (this.cancelled) return;
+        this.buffer.push({ t: M.t, pose: ["X", "Y", "Z"].map(a => M.get(a + ".x") * 1000), cutting: !!M.get("ref.cut") });
+        if (this.buffer.length >= batchSize && !this.pending) this.flush().catch(() => {});
+      },
+      flush() {
+        if (this.pending) return this.pending;
+        if (this.error) return Promise.reject(this.error);
+        if (!this.buffer.length) return Promise.resolve();
+        // Drain in bounded, chronological requests while the observer's producer
+        // may continue stepping. Headless verification can still await this promise.
+        this.pending = Promise.resolve().then(async () => {
+          while (this.buffer.length && !this.cancelled) {
+            const samples = this.buffer.splice(0, batchSize);
+            const result = await backend(samples);
+            if (this.cancelled) return;
+            const end = samples[samples.length - 1].t;
+            if (!Number.isFinite(result.checked_until) || Math.abs(result.checked_until - end) > 1e-8 || !Array.isArray(result.contacts))
+              throw new Error("Golf CCD did not check the complete solver batch");
+            this.checkedUntil = end; this.contacts.push(...result.contacts);
+          }
+        }).catch(error => { if (!this.cancelled) { this.error = error; throw error; } }).finally(() => { this.pending = null; });
+        return this.pending;
+      } };
+    M.ccd = block; block.sample();
+    return block;
+  }
+
+  function httpCCD(url) {
+    const session = `${Date.now()}-${Math.random()}`;
+    let first = true;
+    const controller = new AbortController();
+    const backend = async samples => {
+      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session, reset: first, samples }), signal: controller.signal });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Golf CCD failed");
+      first = false;
+      return result;
+    };
+    backend.cancel = () => controller.abort();
+    return backend;
+  }
+
+  async function runAllCCD(P, url, keys) {
+    const out = {};
+    for (const key of keys || Object.keys(jobs(P))) {
+      const run = Run(P, key, {}), meter = Meter(P), ccd = attachCCD(run.M, httpCCD(url));
+      for (let i = 0, n = Math.ceil(run.T / P.dt); i < n; i++) {
+        if (ccd.pending) await ccd.pending;
+        if (ccd.error) throw ccd.error;
+        run.M.step(); measure(run.M, meter, P);
+      }
+      if (ccd.pending) await ccd.pending;
+      await ccd.flush();
+      const r = finishRun(P, run, meter);
+      r.ccd = { checked_until: ccd.checkedUntil, contacts: ccd.contacts, collision_response: false };
+      out[key] = r;
+    }
+    return out;
+  }
+
   // the measures, kept as the run goes: worst cases and windows
   function Meter(P) {
     const n100 = Math.round(0.1 / P.dt), n1 = Math.round(1 / P.dt);
@@ -585,19 +663,22 @@
     if (Ia > r.mains_1s) r.mains_1s = Ia; if (I > r.mains_peak) r.mains_peak = I;
     r.mains_sum += I; r.n++; r.t = t;
   }
+  function finishRun(P, run, meter) {
+    const r = meter.r; r.mains_avg = r.mains_sum / r.n; r.T = run.T;
+    for (const A of ["X", "Y", "Z"]) {
+      const q = r.steady[A]; r.steady[A] = q.length ? { T: q.reduce((a, b) => a + Math.abs(b[0]), 0) / q.length, n: q.length, up: q.filter(b => b[1] > 0).length } : null;
+      r.tip_end ||= {}; r.tip_end[A] = (run.M.get(A + ".x") - run.M.planner.plan.end["XYZ".indexOf(A)] / 1000) * 1e6;
+    }
+    r.modes = modes(P);
+    return r;
+  }
   function runAll(P, keys) {                                 // under Node: every job to its end, the measures
     const out = {};
     for (const k of keys || Object.keys(jobs(P))) {
       const R = Run(P, k, {}), me = Meter(P);
       const steps = Math.ceil(R.T / P.dt);
       for (let i = 0; i < steps; i++) { R.M.step(); measure(R.M, me, P); }
-      const r = me.r; r.mains_avg = r.mains_sum / r.n; r.T = R.T;
-      for (const A of ["X", "Y", "Z"]) {
-        const s = r.steady[A]; r.steady[A] = s.length ? { T: s.reduce((a, q) => a + Math.abs(q[0]), 0) / s.length, n: s.length, up: s.filter(q => q[1] > 0).length } : null;
-        const a = P.axes[A]; r.tip_end = r.tip_end || {};
-        r.tip_end[A] = (R.M.get(A + ".x") - R.M.planner.plan.end["XYZ".indexOf(A)] / 1000) * 1e6;
-      }
-      r.modes = modes(P);
+      const r = finishRun(P, R, me);
       out[k] = r;
     }
     return out;
@@ -728,12 +809,13 @@
     return out;
   }
 
-  const api = { build, jobs, plan, sample, Run, Meter, measure, runAll, modes, interp, verify, checks, sweep, VARIATIONS };
+  const api = { attachCCD, httpCCD, runAllCCD, build, jobs, plan, sample, Run, Meter, measure, runAll, modes, interp, verify, checks, sweep, VARIATIONS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.CNCSIM = api;
 })(typeof self !== "undefined" ? self : this);
 
 // under Node: node sim.js params.json -> the measures of every job, as JSON
 if (typeof require !== "undefined" && typeof module !== "undefined" && require.main === module) {
+  (async () => {
   const P = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
   const t0 = Date.now(), S = module.exports;
   if (process.argv[3] === "sweep") {                          // node sim.js P.json sweep 0,1,2 -> those variations' worst cases
@@ -741,11 +823,12 @@ if (typeof require !== "undefined" && typeof module !== "undefined" && require.m
   } else if (process.argv[3] === "base") {                    // node sim.js P.json base -> the unvaried worst cases
     process.stdout.write(JSON.stringify(S.checks(P, S.runAll(P))));
   } else {
-    const out = S.runAll(P);
+    const out = process.env.ROUTER_CCD_URL ? await S.runAllCCD(P, process.env.ROUTER_CCD_URL) : S.runAll(P);
     out._ms = Date.now() - t0;
     out._verify = S.verify(P, out);
     out._checks = S.checks(P, out);
     out._ms_verify = Date.now() - t0 - out._ms;
     process.stdout.write(JSON.stringify(out));
   }
+  })().catch(error => { console.error(error); process.exitCode = 1; });
 }
