@@ -1,0 +1,68 @@
+/* The product tree and requirements stay in place while the two views change. */
+body { overflow: hidden; }
+.app-header { min-height: 64px; padding: 10px 18px; flex-wrap: nowrap; }
+.brand { font: 600 20px var(--font-display); color: var(--ink); text-decoration: none; white-space: nowrap; }
+.brand span { color: var(--line); padding-left: 14px; }
+.app-header h1 { font-size: 16px; }
+.app-header .sub { font-size: 11px; }
+.header-actions { display: flex; gap: 6px; margin-left: auto; }
+.header-actions button, #swap-views { border: 0; background: transparent; border-radius: 5px; padding: 6px; cursor: pointer; display: grid; place-items: center; }
+.header-actions button:hover, #swap-views:hover { background: var(--accent-soft); }
+.lucide { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#workspace { --requirements-width: 400px; grid-template-columns: 230px minmax(0, 1fr) 1px var(--requirements-width); grid-template-rows: minmax(0, 1fr); }
+.navigator, .requirements-panel { min-width: 0; min-height: 0; background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+.navigator { border-right: 1px solid var(--line); }
+.panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 15px 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.eyebrow { font: 10px var(--font-mono); letter-spacing: .07em; color: var(--muted); }
+#tree-slot, #requirements-slot { flex: 1; min-height: 0; overflow: auto; }
+#tree-slot .node { grid-template-columns: 34px minmax(0, 1fr); gap: 5px; font-size: 12px; }
+#tree-slot .node .m { grid-column: 2; font-size: 10px; }
+#tree-slot .node .links { display: none; }
+.workspace-tools { border-top: 1px solid var(--line); max-height: 40%; overflow: auto; }
+.workspace-tools summary { cursor: pointer; padding: 12px 14px; font-size: 12px; color: var(--muted); }
+.workspace-tools .tabs { display: grid; padding: 0 8px 8px; border: 0; }
+.workspace-tools .tabs button { text-align: left; font-size: 12px; border: 0; border-radius: 4px; }
+.workspace-tools .tabs button[aria-selected=true] { background: var(--accent-soft); }
+.requirements-panel .tally { margin: 0; padding: 10px 14px; gap: 5px; border-bottom: 1px solid var(--line); }
+.requirements-panel .pill { font-size: 10px; }
+.work-area { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--viewer); }
+.view-heading { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.view-heading select, .floating-heading select { background: var(--panel); color: var(--ink); border: 0; font: 500 13px var(--font-body); min-width: 0; max-width: 100%; padding: 4px; }
+.view-slot { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.view-slot > .stage { flex: 1; border: 0; min-height: 0; }
+.view-slot #view { min-height: 120px; }
+.view-slot > .pane { overflow: auto; background: var(--panel); }
+.view-slot > .dg { flex: 1; overflow: auto; background: var(--panel); }
+.view-slot #dg-svg svg { max-height: none; }
+#floating-view { position: fixed; z-index: 20; right: 16px; top: 64px; width: 350px; height: 265px; min-width: 240px; min-height: 170px; max-width: 100vw; max-height: 100dvh; display: flex; flex-direction: column; resize: both; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 30px #0002; }
+.floating-heading { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-bottom: 1px solid var(--line); cursor: grab; touch-action: none; }
+.floating-heading select { flex: 1; }
+#drag-icon { display: flex; color: var(--muted); cursor: grab; }
+#secondary-slot .dg-head { display: none; }
+#secondary-slot .ctl { display: none; }
+#secondary-slot .viewbar { gap: 2px; }
+#secondary-slot .viewbar button { padding: 2px 5px; font-size: 10px; }
+.requirements-divider { background: var(--line); }
+.req-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.req-actions button { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; color: var(--accent); cursor: pointer; font-size: 12px; }
+.req-child { border-left: 2px solid var(--line); margin-top: 6px; padding: 3px 8px; }
+.view-slot > #sim-diag { display: block; flex: 1; overflow: auto; background: var(--panel); }
+#view-storage[hidden] { display: none; }
+@media (max-width: 1100px) { #workspace { grid-template-columns: 180px minmax(0, 1fr) 1px minmax(300px, var(--requirements-width)); } .view-heading .eyebrow { display: none; } }
+@media (max-width: 800px) {
+  body { overflow: auto; height: auto; min-height: 100vh; }
+  .app-header .sub, .brand span { display: none; }
+  .brand { font-size: 16px; }
+  .app-header { gap: 12px; }
+  #workspace { display: flex; flex-direction: column; overflow: visible; flex: none; }
+  .navigator { max-height: 210px; }
+  .navigator .panel-heading { padding: 8px 14px; }
+  #tree-slot { min-height: 90px; }
+  .workspace-tools { flex-shrink: 0; max-height: 100px; }
+  .work-area { height: 65vh; min-height: 440px; flex: none; }
+  .requirements-divider { display: none; }
+  .requirements-panel { min-height: 400px; }
+  #requirements-slot { overflow: visible; }
+  #floating-view { width: 280px; height: 200px; }
+}
+.view-slot > #sim-scopes { flex: 1; overflow: auto; background: var(--panel); }

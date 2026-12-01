@@ -21,6 +21,8 @@
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const fmt = (v, d) => v == null ? "–" : (Math.abs(v) >= 100 || d === 0 ? Math.round(v).toLocaleString("en-AU") : (+v.toPrecision(3)).toString());
   const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const savedTheme = store.get("workspace-theme", "");
+  document.documentElement.dataset.theme = ["light", "dark"].includes(savedTheme) ? savedTheme : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   const handlers = {};
   const Page = window.Page = {
     $, css, fmt, store, comps: [], driver: null, hold: false,
@@ -68,7 +70,7 @@
     $("pg-ask")?.addEventListener("click", () => showTab("p-conf"));
   }
   // no 3D model yet: the requirements, diagram and tabs take the whole page
-  if (!Object.keys(V.parts).length && !V.golf) Page.style("main { grid-template-columns: minmax(0, 1fr) !important; } .stage { display: none !important; }");
+  // The workspace remains useful without a 3D model.
   Page.style(".item.pick { cursor: pointer; border-left: 3px solid transparent; } .item.pick:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); } .item.pick.sel { background: var(--accent-soft); border-left-color: var(--accent); } #dg-svg svg { max-height: 360px; } #panes { display: contents; } .tabs { flex-wrap: wrap; } .tabs button { white-space: nowrap; }");
   // ------------------------------------------------------------- systems data
   const reqs = S.requirements;
@@ -129,13 +131,19 @@
       ? `<dt>Before the last change</dt><dd>margin ${fmt(x.before.margin)} ${r.unit || ""}</dd>` : "";
     const cases = x.cases && x.cases.length > 1
       ? `<dt>Cases</dt><dd><table>${worstCases(x.cases, r).map(c => `<tr><td>${c.case}</td><td class="num">${fmt(c.measured)}</td><td>${c.status}</td></tr>`).join("")}</table></dd>` : "";
+    const assumptions = S.assumptions.filter(a => (a.affects || []).includes(r.id));
+    const interfaces = S.interfaces.filter(i => r.applies_to.includes(i.a) || r.applies_to.includes(i.b));
+    const owner = Page.comps.find(c => c.claimsReq && c.claimsReq(r.id));
+    const related = `<dt>Related work</dt><dd class="req-actions">${owner ? `<button type="button" data-work="${owner.pane}">Open ${owner.tab}</button>` : ""}<button type="button" data-work="p-conf">Review confirmations</button></dd>` +
+      (assumptions.length ? `<dt>Assumptions</dt><dd>${assumptions.map(a => `<div class="req-child"><b>${a.id}</b> ${a.text} <span class="pill ${a.confirmed ? "pass" : "open"}">${a.confirmed ? "Confirmed" : "To confirm"}</span></div>`).join("")}</dd>` : "") +
+      (interfaces.length ? `<dt>Related interfaces</dt><dd>${interfaces.map(i => `<div class="req-child"><b>${i.id}</b> ${i.text}</div>`).join("")}</dd>` : "");
     const parts = r.applies_to.map(n => `<span class="chip" data-node="${n}">${n === "P" ? "whole machine" : n}</span>`).join(" ");
     return `<div class="req" tabindex="0" data-req="${r.id}" id="row-${r.id}">
       <div class="id">${r.id}</div><div class="txt">${r.text}</div>
       <div class="meta">${meta}</div>${bar}
       <dl class="detail"><dt>About</dt><dd>${parts}</dd><dt>Source</dt><dd>${{ stated: "stated by you", implied: "implied by what it is for (not confirmed)", assumed: "a limit I chose (not confirmed)" }[r.source] || r.source}, checked by ${r.method}</dd>
       ${(x.why || []).length && sd !== "credible" ? `<dt>Not trusted further because</dt><dd><ul class="why">${x.why.map(w => `<li>${w}</li>`).join("")}</ul></dd>` : ""}
-      ${(x.validations || []).length ? `<dt>Tested</dt><dd>${x.validations.map(v => `${v.how} ${v.date}: ${fmt(v.measured)} ${v.unit}`).join("<br>")}</dd>` : ""}${ev}${before}${cases}</dl>
+      ${(x.validations || []).length ? `<dt>Tested</dt><dd>${x.validations.map(v => `${v.how} ${v.date}: ${fmt(v.measured)} ${v.unit}`).join("<br>")}</dd>` : ""}${ev}${before}${cases}${related}</dl>
     </div>`;
   }
   function worstCases(cs, r) {
@@ -198,10 +206,12 @@
     });
     $("p-req").querySelectorAll(".req").forEach(el => {
       el.addEventListener("click", (e) => {
+        const action = e.target.closest("[data-work]");
+        if (action) { showTab(action.dataset.work); return; }
         if (e.target.closest(".chip")) { selectNode(e.target.closest(".chip").dataset.node); return; }
         selectReq(el.dataset.req === selReq ? null : el.dataset.req);
       });
-      el.addEventListener("keydown", e => { if (e.key === "Enter") selectReq(el.dataset.req === selReq ? null : el.dataset.req); });
+      el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === el) selectReq(el.dataset.req === selReq ? null : el.dataset.req); });
     });
     if (selReq) $("row-" + selReq)?.classList.add("sel");
   }
@@ -215,12 +225,13 @@
       return `<div class="node" data-node="${n.id}" tabindex="0" style="padding-left:${14 + depth * 14}px">
         <div class="id">${n.id}</div><div>${n.name}${n.bought ? ` <span class='pill neutral'>${V.bought_word || "bought"}</span>` : ""}</div>
         <div class="m">${n.mass_kg != null ? n.mass_kg + " kg" : (S.totals[n.id] ? S.totals[n.id].mass_kg.toFixed(0) + " kg total" : "")}</div>
-        <div class="links">${rl}</div></div>` + kids(n.id).map(k => row2(k, depth + 1)).join("");
+        <div class="links">${rl}</div></div>` + kids(n.id).map(k => row(k, depth + 1)).join("");
     };
-    const keep = (n) => !focus || n.id === "P" || focus.nodes.has(n.id);
-    const row2 = (n, depth) => keep(n) ? row(n, depth) : kids(n.id).map(k => row2(k, depth + 1)).join("");
-    $("p-tree").innerHTML = row2(nodes.P, 0);
+    $("p-tree").innerHTML = row(nodes.P, 0);
     $("p-tree").querySelectorAll(".node").forEach(el => el.classList.toggle("sel", !!focus && focus.nodes.has(el.dataset.node)));
+    $("p-tree").querySelectorAll(".node").forEach(el => el.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectNode(el.dataset.node); }
+    }));
     $("p-tree").querySelectorAll(".node").forEach(el => el.addEventListener("click", e => {
       const chip = e.target.closest(".chip");
       if (chip) { showTab("p-req"); selectReq(chip.dataset.req, true); return; }
@@ -286,8 +297,12 @@
   // tabs: the core's four, and each component's, placed after the tab it names
   let activeTab = "p-req";
   function showTab(id) {
+    if (Page.workspace) { Page.workspace.open(id); return; }
+    activateTab(id);
+  }
+  function activateTab(id) {
     document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.pane === id));
-    document.querySelectorAll(".pane").forEach(p => p.hidden = p.id !== id);
+    if (!Page.workspace) document.querySelectorAll(".pane").forEach(p => p.hidden = p.id !== id);
     activeTab = id;
     for (const c of Page.comps) if (c.pane && c.pane !== id && c._on) { c._on = false; c.exit && c.exit(); }
     for (const c of Page.comps) if (c.pane === id && !c._on) { c._on = true; c.enter && c.enter(); }
@@ -318,7 +333,7 @@
   const C = Page.cinema;
   const stageEl = document.createElement("div"); stageEl.id = "cinema"; view.prepend(stageEl);
   Page.style("#cinema { position: absolute; inset: 0; } #view { position: relative; }");
-  const viewer = C.createViewer(stageEl, { theme: "light", partsList: false, viewCube: false, measure: false, preloadKernel: false, background: css("--viewer") || undefined });
+  const viewer = C.createViewer(stageEl, { theme: document.documentElement.dataset.theme, partsList: false, viewCube: false, measure: false, preloadKernel: false, background: css("--viewer") || undefined });
   // the model's own frame in the world: V.frame {translate: [x, y, z], rotate: [rx, ry, rz] degrees, X then Y then Z}
   const FR = V.frame || {}, T0 = FR.translate || [0, 0, 0];
   const R = (function () {
@@ -532,8 +547,13 @@
   function setView(kind) {
     const v = VIEWS[kind] || VIEWS[Object.keys(VIEWS)[0]], n = Math.hypot(...v.dir);
     viewer.camera.projection = "orthographic";
-    viewer.camera.set({ target: v.target, position: v.target.map((t, k) => t + v.dir[k] / n * 15000), up: [0, 0, 1], height: v.height });
+    viewer.camera.set({ target: v.target, position: v.target.map((t, k) => t + v.dir[k] / n * 15000), up: [0, 0, 1], height: v.height * Math.max(1, view.clientHeight / Math.max(1, view.clientWidth)) });
   }
+
+  Page.on("theme", () => {
+    // Grid colours are baked into the overlay; update only when the theme changes.
+    if (V.floor) makeFloor(V.floor); else fitViews();
+  });
 
   // motion
   let anim = null;
@@ -577,7 +597,13 @@
   function selectReq(id, scroll) {
     // a component that shows this requirement better (a build step, a simulation) takes it
     const owner = id && Page.comps.find(c => c.claimsReq && c.claimsReq(id));
-    if (owner) { if (owner.pane) showTab(owner.pane); owner.focusReq(id); return; }
+    if (owner) {
+      selReq = id; selNode = null; openGroupOf(id);
+      document.querySelectorAll(".req").forEach(el => el.classList.toggle("sel", el.dataset.req === id));
+      if (owner.pane) showTab(owner.pane); owner.focusReq(id);
+      if (scroll) $("row-" + id)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     if (id) openGroupOf(id);
     if (Page.driver && activeTab !== "p-req") showTab("p-req");
     selReq = id; selNode = null;
@@ -790,7 +816,7 @@
     Page.emit("focus", focus);
   }
   function updateFilterBar() {
-    const pane = [...document.querySelectorAll(".pane")].find(p => !p.hidden)?.id;
+    const pane = Page.workspace ? "p-req" : [...document.querySelectorAll(".pane")].find(p => !p.hidden)?.id;
     let n = "";
     if (focus) {
       if (pane === "p-req") n = `${focus.reqs.size} requirement${focus.reqs.size === 1 ? "" : "s"}`;
@@ -849,7 +875,7 @@
     viewer, models, items, addMesh, addBody, placeBody, addShapes, setItem, ownerOf, overlay: (name, shapes) => viewer.setOverlay(name, shapes),
     toWorld, rot, groupOffset, pose, poseOf, axes, applyPose, animateTo, stopAnim, sequence,
     highlight, accent, clearAnnot, addDim, addLabel, addCG, setView, resize, view,
-    showTab, selectReq, viewReq, showItem, markItems, asShown, selectNode, openGroupOf, setFocus, focusParts, applyFocusView, updateFilterBar, renderReqs,
+    showTab, activateTab, selectReq, viewReq, showItem, markItems, asShown, selectNode, openGroupOf, setFocus, focusParts, applyFocusView, updateFilterBar, renderReqs,
     linkOf: (key) => DG_LINKS.find(l => linkKey(l) === key),
     // a requirement's chip, coloured by status; bindReqChips(el) makes every chip in el open its requirement
     reqChip: (id, text) => `<span class="chip ${status(id)}" data-req="${id}" title="${(reqs.find(r => r.id === id) || {}).text || id}">${text || id}</span>`,
@@ -871,6 +897,8 @@
   if (V.floor) makeFloor(V.floor);
   Object.keys(VIEWS).forEach(k => { const b = document.createElement("button"); b.type = "button"; b.id = "v-" + k; b.textContent = VIEWS[k].label || k[0].toUpperCase() + k.slice(1); b.onclick = () => setView(k); $("viewbar").insertBefore(b, $("v-clear")); });
   setView(Object.keys(VIEWS)[0]); applyPose();
+  window.initWorkspace(Page);
+  setView(Object.keys(VIEWS)[0]);
   requestAnimationFrame(frame);
   }
 })();

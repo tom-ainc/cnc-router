@@ -15,7 +15,19 @@ Open the URL printed by the server for the viewer. Node.js must also be on
 `PATH` for the JavaScript plant simulation (`page/sim.js`, kept as the parity
 reference) and its tests.
 
-The Simulation tab plays the jobs' Golf system recordings (`page/jobs/`,
+The workspace keeps the assembly tree on the left and requirements on the right.
+Use the two view selectors to choose the main and floating views; the swap icon
+exchanges them. Drag the floating header anywhere in the browser window, including
+over navigation and requirements; use its bottom-right corner to
+resize it. The requirements panel has a fixed width and a static divider.
+The floating panel's grip also supports arrow keys. The header's reset button
+restores the layout. View choices are remembered in this browser.
+The UI uses golf-live’s report theme (Space Grotesk, IBM Plex Mono, square controls
+and shared light/dark colours); the theme toggle also updates the 3D viewer.
+Related assumptions, interfaces, and review actions appear beneath an expanded
+requirement; Project tools provides access to the full review and build views.
+
+The Simulation view plays the jobs' Golf system recordings (`page/jobs/`,
 written by `cnc/sim/recording.py` when router.py builds the page) with Cinema
 JS's system components: block diagram, scopes with programmed (dashed) lines and
 requirement limits, measures, event log, and the gantry, Y carriage and Z slide

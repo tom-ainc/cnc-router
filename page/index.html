@@ -6,42 +6,11 @@
 <title>Systems page</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- The page framework (systems-engineering skill). This file and core.js are the same for every project:
      the project's data (viewer_data.json, systems.json) and its components (listed in viewer_data.json) make it its own. -->
 <style>
 /* Layout: a working model on the left, the requirements that judge it on the right; selecting either drives the other. */
-:root {
-  --bg: #eef0f2;
-  --panel: #ffffff;
-  --ink: #1d2228;
-  --muted: #5f6873;
-  --line: #d6dbe1;
-  --accent: #1f6fb2;
-  --accent-soft: #e2eef8;
-  --viewer: #e4e7eb;
-  --pass: #2f7d4a; --pass-bg: #e3f2e8;
-  --fail: #b3362b; --fail-bg: #f8e3e0;
-  --open: #9a6a12; --open-bg: #f6edd8;
-  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
-  --font-body: "IBM Plex Sans", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #15181c; --panel: #1c2026; --ink: #e4e8ec; --muted: #9aa3ad; --line: #2e343c;
-    --accent: #5aa6e6; --accent-soft: #1d3247; --viewer: #20252c;
-    --pass: #6cc58a; --pass-bg: #1d3326; --fail: #f08074; --fail-bg: #3a2220; --open: #e0b45a; --open-bg: #352b17;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #15181c; --panel: #1c2026; --ink: #e4e8ec; --muted: #9aa3ad; --line: #2e343c;
-  --accent: #5aa6e6; --accent-soft: #1d3247; --viewer: #20252c;
-  --pass: #6cc58a; --pass-bg: #1d3326; --fail: #f08074; --fail-bg: #3a2220; --open: #e0b45a; --open-bg: #352b17;
-  color-scheme: dark;
-}
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font-body); display: flex; flex-direction: column; }
@@ -189,16 +158,31 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 #err { display: none; padding: 16px; color: var(--fail); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+<link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<header>
+<header class="app-header">
+  <a class="brand" href="./">design once<span> / </span></a>
   <div>
     <h1 id="title"></h1>
     <div class="sub" id="subtitle"></div>
   </div>
-  <div class="tally" id="tally"></div>
+  <div class="header-actions"><button id="theme-toggle" type="button" title="Toggle colour theme" aria-label="Toggle colour theme"></button><button id="layout-reset" type="button" title="Reset workspace layout" aria-label="Reset workspace layout"></button></div>
 </header>
-<main>
+<main id="workspace">
+  <nav class="navigator" aria-label="Assembly navigation"><div class="panel-heading">Assembly <span class="eyebrow">PRODUCT TREE</span></div><div id="tree-slot"></div><details class="workspace-tools"><summary>Project tools</summary><div id="tabs" class="tabs"></div></details></nav>
+  <section class="work-area" id="work-area" aria-label="Visual workspace">
+    <div class="view-heading"><span class="eyebrow">PRIMARY VIEW</span><select id="primary-view" aria-label="Primary view"></select></div>
+    <div id="primary-slot" class="view-slot"></div>
+    <section id="floating-view" aria-label="Secondary view">
+      <div class="floating-heading" id="float-handle"><span id="drag-icon" tabindex="0" role="button" aria-label="Move secondary view with arrow keys"></span><select id="secondary-view" aria-label="Secondary view"></select><button id="swap-views" type="button" title="Swap primary and secondary views" aria-label="Swap primary and secondary views"></button></div>
+      <div id="secondary-slot" class="view-slot"></div>
+    </section>
+  </section>
+  <div class="requirements-divider" aria-hidden="true"></div>
+  <aside class="requirements-panel" aria-label="Requirements"><div class="panel-heading">Requirements <span class="eyebrow">DESIGN CHECKS</span></div><div class="tally" id="tally"></div><div class="filter" id="filter"><span id="filter-t"></span><button type="button" id="filter-x">Show all</button></div><div id="requirements-slot"></div><div id="err" role="alert"></div></aside>
+  <div id="view-storage" hidden>
   <section class="stage" aria-label="3D model">
     <div id="view">
       <div id="labels"></div>
@@ -212,18 +196,17 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
       <div class="btns" id="ctl-btns"></div>
     </div>
   </section>
-  <aside aria-label="Systems engineering">
+  <div>
     <div class="stats" id="stats"></div>
     <section class="dg" id="dg" aria-label="Block diagram">
       <div class="dg-head"><b>Block diagram</b><span class="dg-legend" id="dg-legend"></span><button type="button" id="dg-fold" aria-expanded="true" aria-controls="dg-svg">Hide</button></div>
       <div id="dg-svg"></div>
     </section>
-    <div class="tabs" role="tablist" id="tabs"></div>
-    <div class="filter" id="filter"><span id="filter-t"></span><button type="button" id="filter-x">Show all</button></div>
     <div id="panes"></div>
-    <div id="err"></div>
-  </aside>
+  </div>
+  </div>
 </main>
+<script src="workspace.js"></script>
 <script src="core.js"></script>
 </body>
 </html>
