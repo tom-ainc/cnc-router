@@ -291,6 +291,221 @@ export class BoundingBox {
 if (Symbol.dispose) BoundingBox.prototype[Symbol.dispose] = BoundingBox.prototype.free;
 
 /**
+ * Curves in a plane joined end to end into one open chain, which bounds no area: a profile the
+ * open builders sweep into a sheet.
+ */
+export class Chain {
+    static __wrap(ptr) {
+        const obj = Object.create(Chain.prototype);
+        obj.__wbg_ptr = ptr;
+        ChainFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ChainFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_chain_free(ptr, 0);
+    }
+    /**
+     * The curves from the chain's start to its end.
+     * @returns {SketchCurveList}
+     */
+    curves() {
+        const ret = wasm.chain_curves(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return SketchCurveList.__wrap(ret[0]);
+    }
+    /**
+     * The sheet the chain sweeps carried `distance` along the plane's normal.
+     * @param {number} distance
+     * @returns {Part}
+     */
+    extrude_open(distance) {
+        const ret = wasm.chain_extrude_open(this.__wbg_ptr, distance);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The chain the curves make, joined end to end. Curves that close a loop or make more than
+     * one chain are refused.
+     * @param {SketchCurveList} curves
+     * @returns {Chain}
+     */
+    static from_curves(curves) {
+        _assertClass(curves, SketchCurveList);
+        const ret = wasm.chain_from_curves(curves.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Chain.__wrap(ret[0]);
+    }
+    /**
+     * @param {Location} location
+     * @returns {Chain}
+     */
+    moved(location) {
+        _assertClass(location, Location);
+        const ret = wasm.chain_moved(this.__wbg_ptr, location.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Chain.__wrap(ret[0]);
+    }
+    /**
+     * The same chain, on another plane.
+     * @param {Plane} plane
+     * @returns {Chain}
+     */
+    placed_on(plane) {
+        _assertClass(plane, Plane);
+        const ret = wasm.chain_placed_on(this.__wbg_ptr, plane.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Chain.__wrap(ret[0]);
+    }
+    /**
+     * @returns {Plane}
+     */
+    plane() {
+        const ret = wasm.chain_plane(this.__wbg_ptr);
+        return Plane.__wrap(ret);
+    }
+    /**
+     * The straight lines through the points in order.
+     * @param {Float64Array} points
+     * @returns {Chain}
+     */
+    static polyline(points) {
+        const ptr0 = passArrayF64ToWasm0(points, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.chain_polyline(ptr0, len0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Chain.__wrap(ret[0]);
+    }
+    /**
+     * The sheet the chain sweeps turned about the axis by `angle` degrees.
+     * @param {Axis} axis
+     * @param {number | null} [angle]
+     * @returns {Part}
+     */
+    revolve_open(axis, angle) {
+        _assertClass(axis, Axis);
+        const ret = wasm.chain_revolve_open(this.__wbg_ptr, axis.__wbg_ptr, !isLikeNone(angle), isLikeNone(angle) ? 0 : angle);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * Turned about the plane's origin by `angle` degrees.
+     * @param {number} angle
+     * @returns {Chain}
+     */
+    rotated(angle) {
+        const ret = wasm.chain_rotated(this.__wbg_ptr, angle);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Chain.__wrap(ret[0]);
+    }
+    /**
+     * The sheet the chain sweeps carried along the path, by a Frenet frame where `frenet`, and
+     * otherwise by one that turns as little as it can.
+     * @param {Path} path
+     * @param {boolean | null} [frenet]
+     * @returns {Part}
+     */
+    sweep_open(path, frenet) {
+        _assertClass(path, Path);
+        const ret = wasm.chain_sweep_open(this.__wbg_ptr, path.__wbg_ptr, isLikeNone(frenet) ? 0xFFFFFF : frenet ? 1 : 0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {Chain}
+     */
+    translated(x, y) {
+        const ret = wasm.chain_translated(this.__wbg_ptr, x, y);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Chain.__wrap(ret[0]);
+    }
+}
+if (Symbol.dispose) Chain.prototype[Symbol.dispose] = Chain.prototype.free;
+
+/**
+ * r" A list of the class, filled by `push`, which leaves each value usable.
+ */
+export class ChainList {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ChainListFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_chainlist_free(ptr, 0);
+    }
+    /**
+     * @param {number} index
+     * @returns {Chain | undefined}
+     */
+    get(index) {
+        const ret = wasm.chainlist_get(this.__wbg_ptr, index);
+        return ret === 0 ? undefined : Chain.__wrap(ret);
+    }
+    /**
+     * @returns {number}
+     */
+    get length() {
+        const ret = wasm.chainlist_length(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.chainlist_new();
+        this.__wbg_ptr = ret;
+        ChainListFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * r" Adds a copy of `item`, which stays usable.
+     * @param {Chain} item
+     */
+    push(item) {
+        _assertClass(item, Chain);
+        wasm.chainlist_push(this.__wbg_ptr, item.__wbg_ptr);
+    }
+    /**
+     * @returns {Chain[]}
+     */
+    to_array() {
+        const ret = wasm.chainlist_to_array(this.__wbg_ptr);
+        var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) ChainList.prototype[Symbol.dispose] = ChainList.prototype.free;
+
+/**
  * What two parts enclose together, as `Part.overlap` finds it.
  */
 export class Clash {
@@ -398,6 +613,9 @@ export const CurveKind = Object.freeze({
     Circle: 1, "1": "Circle",
     Ellipse: 2, "2": "Ellipse",
     Nurbs: 3, "3": "Nurbs",
+    /**
+     * A helix, of one radius or tapered.
+     */
     Helix: 4, "4": "Helix",
     Polyline: 5, "5": "Polyline",
     Other: 6, "6": "Other",
@@ -881,6 +1099,19 @@ export class Edge {
         }
     }
     /**
+     * Whether one face uses the edge once, as along the edge of a sheet; a seam is not.
+     * @param {Part} part
+     * @returns {boolean}
+     */
+    is_boundary(part) {
+        _assertClass(part, Part);
+        const ret = wasm.edge_is_boundary(this.__wbg_ptr, part.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
      * Whether the two edges are circles or arcs about one axis, within their tolerances.
      * @param {Part} part
      * @param {Edge} other
@@ -891,6 +1122,19 @@ export class Edge {
         _assertClass(part, Part);
         _assertClass(other, Edge);
         const ret = wasm.edge_is_coaxial(this.__wbg_ptr, part.__wbg_ptr, other.__wbg_ptr, other_part);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
+     * Whether no face uses the edge, as for an edge of a wire.
+     * @param {Part} part
+     * @returns {boolean}
+     */
+    is_free(part) {
+        _assertClass(part, Part);
+        const ret = wasm.edge_is_free(this.__wbg_ptr, part.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -2237,6 +2481,26 @@ export class Features {
 if (Symbol.dispose) Features.prototype[Symbol.dispose] = Features.prototype.free;
 
 /**
+ * The cross section of `Part.fillet_between`: an arc of the ball, or the straight line between
+ * its two contacts.
+ * @enum {0 | 1}
+ */
+export const FilletSection = Object.freeze({
+    Circle: 0, "0": "Circle",
+    Flat: 1, "1": "Flat",
+});
+
+/**
+ * Which side of a face the ball of `Part.fillet_between` is on: `Front` is the side the face's
+ * outward normal points to.
+ * @enum {0 | 1}
+ */
+export const FilletSide = Object.freeze({
+    Front: 0, "0": "Front",
+    Back: 1, "1": "Back",
+});
+
+/**
  * What a selection keeps.
  */
 export class Filter {
@@ -2678,6 +2942,45 @@ export class HoleStep {
     }
 }
 if (Symbol.dispose) HoleStep.prototype[Symbol.dispose] = HoleStep.prototype.free;
+
+/**
+ * What `imprint` made, as entities of the imprinted part.
+ */
+export class Imprinted {
+    static __wrap(ptr) {
+        const obj = Object.create(Imprinted.prototype);
+        obj.__wbg_ptr = ptr;
+        ImprintedFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        ImprintedFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_imprinted_free(ptr, 0);
+    }
+    /**
+     * The edges along the other part's faces and edges.
+     * @returns {EdgeList}
+     */
+    edges() {
+        const ret = wasm.imprinted_edges(this.__wbg_ptr);
+        return EdgeList.__wrap(ret);
+    }
+    /**
+     * The pieces of each face cut.
+     * @returns {FaceList}
+     */
+    faces() {
+        const ret = wasm.imprinted_faces(this.__wbg_ptr);
+        return FaceList.__wrap(ret);
+    }
+}
+if (Symbol.dispose) Imprinted.prototype[Symbol.dispose] = Imprinted.prototype.free;
 
 export class Inspection {
     __destroy_into_raw() {
@@ -4245,6 +4548,22 @@ export class Part {
         }
     }
     /**
+     * The edges bevelled by a face `first` from `reference` and `second` from each edge's other
+     * face, measured along each face's normal. Two different distances need a reference face
+     * each edge bounds.
+     * @param {EdgeList} edges
+     * @param {number} first
+     * @param {number} second
+     * @param {Face} [reference]
+     */
+    chamfer_offsets(edges, first, second, reference) {
+        _assertClass(edges, EdgeList);
+        const ret = wasm.part_chamfer_offsets(this.__wbg_ptr, edges.__wbg_ptr, first, second, reference);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * The edges bevelled back `first` along `reference` and `second` along each edge's other
      * face, which must bound `reference`.
      * @param {EdgeList} edges
@@ -4376,6 +4695,17 @@ export class Part {
     cut_all(others) {
         _assertClass(others, PartList);
         const ret = wasm.part_cut_all(this.__wbg_ptr, others.__wbg_ptr);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * The area inside this part's sheets and outside `other`'s, in one plane.
+     * @param {Part} other
+     */
+    cut_sheets(other) {
+        _assertClass(other, Part);
+        const ret = wasm.part_cut_sheets(this.__wbg_ptr, other.__wbg_ptr);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -4547,10 +4877,10 @@ export class Part {
      * The edges rounded to `radius`, convex or concave. Supported: lines between planes, at
      * vertices of three edges whose faces are planes; whole circles between a plane and a cylinder
      * or cone about the circle's axis; and chains of lines and arcs that meet tangentially on a
-     * plane, as round an extruded rounded rectangle. Not supported: other edges (ellipses, splines,
-     * where two cylinders meet), convex and concave blends meeting at one vertex, and a radius
-     * larger than a chain's arc's, which would reach past its axis; one equal to it closes the
-     * corner with a sphere. A whole circle's fillet must not reach its axis. Raises
+     * plane, as round an extruded rounded rectangle. Not supported: other edges (ellipses,
+     * splines, where two cylinders meet), convex and concave blends meeting at one vertex, and a
+     * radius larger than a chain's arc's, which would reach past its axis; one equal to it closes
+     * the corner with a sphere. A whole circle's fillet must not reach its axis. Raises
      * `UnsupportedError` for those; try `fillet_cut` then.
      * @param {EdgeList} edges
      * @param {number} radius
@@ -4561,6 +4891,32 @@ export class Part {
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
+    }
+    /**
+     * A new part holding, as sheets, the fillet of `radius` between face `a` of `first` and face
+     * `b` of `second`: the face a ball makes while it is on the given sides of the faces and
+     * touches both inside their bounds. `Flat` gives the straight section between the ball's
+     * contacts. The faces are not changed.
+     * @param {Part} first
+     * @param {Face} a
+     * @param {Part} second
+     * @param {Face} b
+     * @param {number} radius
+     * @param {FilletSide | null} [side_a]
+     * @param {FilletSide | null} [side_b]
+     * @param {FilletSection | null} [section]
+     * @returns {Part}
+     */
+    static fillet_between(first, a, second, b, radius, side_a, side_b, section) {
+        _assertClass(first, Part);
+        _assertClass(a, Face);
+        _assertClass(second, Part);
+        _assertClass(b, Face);
+        const ret = wasm.part_fillet_between(first.__wbg_ptr, a.__wbg_ptr, second.__wbg_ptr, b.__wbg_ptr, radius, isLikeNone(side_a) ? 2 : side_a, isLikeNone(side_b) ? 2 : side_b, isLikeNone(section) ? 2 : section);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
     }
     /**
      * The edges rounded to `radius` by cutting or adding Boolean tools; `fillet` blends faces and
@@ -4574,6 +4930,22 @@ export class Part {
     fillet_cut(edges, radius) {
         _assertClass(edges, EdgeList);
         const ret = wasm.part_fillet_cut(this.__wbg_ptr, edges.__wbg_ptr, radius);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * Each edge rounded by a radius that changes linearly from `start_radius` at the edge's
+     * start, the first of `Edge.ends`, to `end_radius` at its end. Equal radii round the edges as
+     * `fillet` does; with different radii each edge must be a line between two planes, ending at
+     * vertices of three planes no other edge shares.
+     * @param {EdgeList} edges
+     * @param {number} start_radius
+     * @param {number} end_radius
+     */
+    fillet_varying(edges, start_radius, end_radius) {
+        _assertClass(edges, EdgeList);
+        const ret = wasm.part_fillet_varying(this.__wbg_ptr, edges.__wbg_ptr, start_radius, end_radius);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -4610,6 +4982,18 @@ export class Part {
         }
     }
     /**
+     * The area inside either part's sheets, as sheets in their plane. Every face of both parts'
+     * sheets must lie in one plane. The part's solids are kept as they are.
+     * @param {Part} other
+     */
+    fuse_sheets(other) {
+        _assertClass(other, Part);
+        const ret = wasm.part_fuse_sheets(this.__wbg_ptr, other.__wbg_ptr);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
      * The same shape with faces on one surface, and edges along one curve, joined, and seams
      * taken out, as an imported part often needs before other operations accept it.
      */
@@ -4633,11 +5017,39 @@ export class Part {
         }
     }
     /**
+     * The part with its faces cut where `other`'s faces cross them, and along `other`'s edges
+     * that lie on them, keeping every piece; its volume does not change, nor does `other`. Returns
+     * the new edges and the pieces of the faces cut, to select from. `heal` joins the pieces again.
+     * Either part may hold sheets. A wire in either part, or a sheet's edge that would end a cut
+     * inside a face, raises `UnsupportedError`.
+     * @param {Part} other
+     * @returns {Imprinted}
+     */
+    imprint(other) {
+        _assertClass(other, Part);
+        const ret = wasm.part_imprint(this.__wbg_ptr, other.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Imprinted.__wrap(ret[0]);
+    }
+    /**
      * @param {Part} other
      */
     intersect(other) {
         _assertClass(other, Part);
         const ret = wasm.part_intersect(this.__wbg_ptr, other.__wbg_ptr);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * The area inside both parts' sheets, in one plane.
+     * @param {Part} other
+     */
+    intersect_sheets(other) {
+        _assertClass(other, Part);
+        const ret = wasm.part_intersect_sheets(this.__wbg_ptr, other.__wbg_ptr);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -4692,6 +5104,35 @@ export class Part {
     static loft(sections, match_curves) {
         _assertClass(sections, SketchList);
         const ret = wasm.part_loft(sections.__wbg_ptr, isLikeNone(match_curves) ? 0xFFFFFF : match_curves ? 1 : 0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The side faces of `loft` without its caps, as one sheet.
+     * @param {SketchList} sections
+     * @param {boolean | null} [match_curves]
+     * @returns {Part}
+     */
+    static loft_open(sections, match_curves) {
+        _assertClass(sections, SketchList);
+        const ret = wasm.part_loft_open(sections.__wbg_ptr, isLikeNone(match_curves) ? 0xFFFFFF : match_curves ? 1 : 0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The sheet through the chains in order, matched end to end; each chain after the first runs
+     * the way that puts its ends nearer the one before's.
+     * @param {ChainList} sections
+     * @param {boolean | null} [match_curves]
+     * @returns {Part}
+     */
+    static loft_open_chains(sections, match_curves) {
+        _assertClass(sections, ChainList);
+        const ret = wasm.part_loft_open_chains(sections.__wbg_ptr, isLikeNone(match_curves) ? 0xFFFFFF : match_curves ? 1 : 0);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -4810,7 +5251,8 @@ export class Part {
      * Every face moved out by `distance`, in where it is negative, the edges it opens rounded.
      * Supported: faces that are planes, cylinders, cones, spheres, tori or turned arcs, with edges
      * that are lines and circles, at vertices of three faces. Not supported: other edges, loft
-     * and sweep faces, and vertices of more than three faces, as at a chamfered corner.
+     * and sweep faces, and vertices of more than three faces, as at a chamfered corner. Each
+     * sheet moves `distance` along its normals and stays a sheet, as `thicken` moves it.
      * @param {number} distance
      */
     offset(distance) {
@@ -4851,6 +5293,21 @@ export class Part {
         }
     }
     /**
+     * A new part of this part less `other`, what they share, and `other` less this part, each a
+     * solid of its own, with the pairs of their faces that lie on each other. Neither input
+     * changes. Sheets are refused, as by the Booleans.
+     * @param {Part} other
+     * @returns {Pieces}
+     */
+    pieces(other) {
+        _assertClass(other, Part);
+        const ret = wasm.part_pieces(this.__wbg_ptr, other.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Pieces.__wrap(ret[0]);
+    }
+    /**
      * A copy at each location.
      * @param {LocationList} locations
      * @returns {Part[]}
@@ -4864,6 +5321,20 @@ export class Part {
         var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
         wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
         return v1;
+    }
+    /**
+     * The part with each face split where the placed sketch's curves, projected along the normal
+     * of the sketch's plane either way, land on it first, keeping every piece; a sheet stays one
+     * sheet and a solid stays closed. A projection that lands on no face raises
+     * `InvalidArgumentError`, and one that ends inside a face `UnsupportedError`.
+     * @param {Sketch} sketch
+     */
+    project(sketch) {
+        _assertClass(sketch, Sketch);
+        const ret = wasm.part_project(this.__wbg_ptr, sketch.__wbg_ptr);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
     }
     /**
      * The accepted operation's made, changed and removed entities and qualified sources.
@@ -4937,6 +5408,37 @@ export class Part {
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
+    }
+    /**
+     * A new part of the sheets that every face of the parts sews into, edges and vertices within
+     * `tolerance` of each other made one. Each set of joined faces is one sheet, facing one way,
+     * and a closed sheet faces out.
+     * @param {PartList} parts
+     * @param {number} tolerance
+     * @returns {Part}
+     */
+    static sew(parts, tolerance) {
+        _assertClass(parts, PartList);
+        const ret = wasm.part_sew(parts.__wbg_ptr, tolerance);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The same as `sew`, with each sheet made a solid. Where a sheet is open, the error is
+     * `Opened`, holding the result with its open sheets.
+     * @param {PartList} parts
+     * @param {number} tolerance
+     * @returns {Part}
+     */
+    static sew_solid(parts, tolerance) {
+        _assertClass(parts, PartList);
+        const ret = wasm.part_sew_solid(parts.__wbg_ptr, tolerance);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
     }
     /**
      * @param {string} id
@@ -5018,14 +5520,64 @@ export class Part {
         return Part.__wrap(ret[0]);
     }
     /**
-     * The part cut by the plane, keeping the side asked for; `Keep.Both` keeps each side as a
-     * solid of its own in the one part.
+     * The part's solids cut by the plane, keeping the side asked for; `Keep.Both` keeps each side
+     * as a solid of its own in the one part. Sheets and wires stay as they are.
      * @param {Plane} plane
      * @param {Keep} keep
      */
     split(plane, keep) {
         _assertClass(plane, Plane);
         const ret = wasm.part_split(this.__wbg_ptr, plane.__wbg_ptr, keep);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * The part's solids cut by `tool`'s sheets, keeping the side asked for, `Keep.Above` being
+     * the side the sheets' faces point to; `Keep.Both` keeps each side as solids of their own.
+     * Sheets that stop inside a solid, only touch it or lie along one of its faces, and solids or
+     * wires in `tool`, and a tool that cuts no solid, raise `UnsupportedError`. With `Keep.Above`
+     * or `Keep.Below`, so does a solid between two sheets that face the same way, which is on both
+     * sides of the tool; `Keep.Both` takes it. A solid the sheets do not cut takes the side of the
+     * tool face whose surface, extended past the face's edges, is nearest it. Sheets and wires in
+     * the part stay as they are.
+     * @param {Part} tool
+     * @param {Keep} keep
+     */
+    split_by(tool, keep) {
+        _assertClass(tool, Part);
+        const ret = wasm.part_split_by(this.__wbg_ptr, tool.__wbg_ptr, keep);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * The part with `face` split along the curves of `sketch` where they are inside it, keeping
+     * every piece; a sheet stays one sheet and a solid stays closed. The curves must lie on the
+     * face's surface; their parts outside the face or along its edges are left out. A curve that
+     * ends inside the face raises `UnsupportedError`.
+     * @param {Face} face
+     * @param {Sketch} sketch
+     */
+    split_face(face, sketch) {
+        _assertClass(face, Face);
+        _assertClass(sketch, Sketch);
+        const ret = wasm.part_split_face(this.__wbg_ptr, face.__wbg_ptr, sketch.__wbg_ptr);
+        if (ret[1]) {
+            throw takeFromExternrefTable0(ret[0]);
+        }
+    }
+    /**
+     * Each sheet replaced by a solid between it and its faces moved `distance` along their
+     * normals, against them where negative. Solids stay as they are. At a crease the moved faces
+     * are rounded where they move apart and trimmed where they move into each other. Supported:
+     * boundary edges that are lines or circles on planes, cylinders or cones, or any edges on
+     * planes, and creases that are lines or circles. Not supported: a corner where a crease that
+     * opens meets one that closes. A part with no sheets is refused.
+     * @param {number} distance
+     */
+    thicken(distance) {
+        const ret = wasm.part_thicken(this.__wbg_ptr, distance);
         if (ret[1]) {
             throw takeFromExternrefTable0(ret[0]);
         }
@@ -5315,6 +5867,67 @@ export class Path {
         return Path.__wrap(ret[0]);
     }
     /**
+     * The helix of `helix` whose distance from the axis changes linearly with the angle, from
+     * `start_radius` at its start to `end_radius` at its end.
+     * @param {number} pitch
+     * @param {number} height
+     * @param {number} start_radius
+     * @param {number} end_radius
+     * @param {Float64Array | null} [centre]
+     * @param {Float64Array | null} [direction]
+     * @returns {Path}
+     */
+    static helix_tapered(pitch, height, start_radius, end_radius, centre, direction) {
+        var ptr0 = isLikeNone(centre) ? 0 : passArrayF64ToWasm0(centre, wasm.__wbindgen_malloc);
+        var len0 = WASM_VECTOR_LEN;
+        var ptr1 = isLikeNone(direction) ? 0 : passArrayF64ToWasm0(direction, wasm.__wbindgen_malloc);
+        var len1 = WASM_VECTOR_LEN;
+        const ret = wasm.path_helix_tapered(pitch, height, start_radius, end_radius, ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Path.__wrap(ret[0]);
+    }
+    /**
+     * The helix of `helix_about` whose distance from the axis changes linearly with the angle,
+     * from `start_radius` at its start to `end_radius` at `height`.
+     * @param {Axis} axis
+     * @param {Float64Array} start
+     * @param {number} start_radius
+     * @param {number} end_radius
+     * @param {number} pitch
+     * @param {number} height
+     * @returns {Path}
+     */
+    static helix_tapered_about(axis, start, start_radius, end_radius, pitch, height) {
+        _assertClass(axis, Axis);
+        const ptr0 = passArrayF64ToWasm0(start, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.path_helix_tapered_about(axis.__wbg_ptr, ptr0, len0, start_radius, end_radius, pitch, height);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Path.__wrap(ret[0]);
+    }
+    /**
+     * The helix of `helix_placed` whose distance from its axis changes linearly with the angle,
+     * from `start_radius` at its start to `end_radius` at `height`.
+     * @param {number} start_radius
+     * @param {number} end_radius
+     * @param {number} pitch
+     * @param {number} height
+     * @param {Location} placement
+     * @returns {Path}
+     */
+    static helix_tapered_placed(start_radius, end_radius, pitch, height, placement) {
+        _assertClass(placement, Location);
+        const ret = wasm.path_helix_tapered_placed(start_radius, end_radius, pitch, height, placement.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Path.__wrap(ret[0]);
+    }
+    /**
      * @param {Float64Array} start
      * @param {Float64Array} end
      * @returns {Path}
@@ -5542,6 +6155,109 @@ export class PathSplineBuilder {
     }
 }
 if (Symbol.dispose) PathSplineBuilder.prototype[Symbol.dispose] = PathSplineBuilder.prototype.free;
+
+/**
+ * One solid of `Pieces` and the parts it lies inside.
+ */
+export class Piece {
+    static __wrap(ptr) {
+        const obj = Object.create(Piece.prototype);
+        obj.__wbg_ptr = ptr;
+        PieceFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PieceFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_piece_free(ptr, 0);
+    }
+    /**
+     * @returns {Body}
+     */
+    body() {
+        const ret = wasm.piece_body(this.__wbg_ptr);
+        return Body.__wrap(ret);
+    }
+    /**
+     * Whether the piece lies inside the part `pieces` was called on.
+     * @returns {boolean}
+     */
+    in_target() {
+        const ret = wasm.piece_in_target(this.__wbg_ptr);
+        return ret !== 0;
+    }
+    /**
+     * Whether the piece lies inside the other part.
+     * @returns {boolean}
+     */
+    in_tool() {
+        const ret = wasm.piece_in_tool(this.__wbg_ptr);
+        return ret !== 0;
+    }
+}
+if (Symbol.dispose) Piece.prototype[Symbol.dispose] = Piece.prototype.free;
+
+/**
+ * Two parts as the solids of one part: the first less the second, what they share, and the
+ * second less the first, with the pairs of their faces that lie on each other.
+ */
+export class Pieces {
+    static __wrap(ptr) {
+        const obj = Object.create(Pieces.prototype);
+        obj.__wbg_ptr = ptr;
+        PiecesFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        PiecesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_pieces_free(ptr, 0);
+    }
+    /**
+     * The part holding every piece as a solid of its own: a new fork on each call, to edit, whose
+     * entities the pieces' bodies and shared faces name until it is edited.
+     * @returns {Part}
+     */
+    part() {
+        const ret = wasm.pieces_part(this.__wbg_ptr);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * Each piece in that order, the empty ones left out.
+     * @returns {Piece[]}
+     */
+    pieces() {
+        const ret = wasm.pieces_pieces(this.__wbg_ptr);
+        var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+    /**
+     * The pairs of faces of different pieces on one surface, facing opposite ways, over the same
+     * area.
+     * @returns {SharedFaces[]}
+     */
+    shared() {
+        const ret = wasm.pieces_shared(this.__wbg_ptr);
+        var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v1;
+    }
+}
+if (Symbol.dispose) Pieces.prototype[Symbol.dispose] = Pieces.prototype.free;
 
 /**
  * A plane: an origin, and x and z directions, z its normal.
@@ -6348,6 +7064,44 @@ export class Session {
 }
 if (Symbol.dispose) Session.prototype[Symbol.dispose] = Session.prototype.free;
 
+/**
+ * Two faces of two pieces that lie on each other, facing opposite ways.
+ */
+export class SharedFaces {
+    static __wrap(ptr) {
+        const obj = Object.create(SharedFaces.prototype);
+        obj.__wbg_ptr = ptr;
+        SharedFacesFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        SharedFacesFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_sharedfaces_free(ptr, 0);
+    }
+    /**
+     * The face of the piece listed first.
+     * @returns {Face}
+     */
+    a() {
+        const ret = wasm.sharedfaces_a(this.__wbg_ptr);
+        return Face.__wrap(ret);
+    }
+    /**
+     * @returns {Face}
+     */
+    b() {
+        const ret = wasm.sharedfaces_b(this.__wbg_ptr);
+        return Face.__wrap(ret);
+    }
+}
+if (Symbol.dispose) SharedFaces.prototype[Symbol.dispose] = SharedFaces.prototype.free;
+
 export class SharpCorner {
     static __wrap(ptr) {
         const obj = Object.create(SharpCorner.prototype);
@@ -6526,6 +7280,22 @@ export class Sheet {
         }
     }
     /**
+     * Replaces this sheet in its part with a solid, its free edges first sewn within
+     * `tolerance`, and returns the solid. Where the sheet does not close, the error is `Opened`,
+     * holding the part as it was and this sheet; the part is unchanged.
+     * @param {Part} part
+     * @param {number} tolerance
+     * @returns {Body}
+     */
+    into_solid(part, tolerance) {
+        _assertClass(part, Part);
+        const ret = wasm.sheet_into_solid(this.__wbg_ptr, part.__wbg_ptr, tolerance);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Body.__wrap(ret[0]);
+    }
+    /**
      * Whether every edge of its faces is used twice, so that it has no free edges.
      * @param {Part} part
      * @returns {boolean}
@@ -6565,6 +7335,28 @@ export class Sheet {
             throw takeFromExternrefTable0(ret[1]);
         }
         return Location.__wrap(ret[0]);
+    }
+    /**
+     * Trims this sheet along the placed sketch's curves, projected along the normal of the
+     * sketch's plane either way, keeping the side joined to the face nearest `keep`. Returns the
+     * one sheet kept, the piece containing that face: this one, revised.
+     * @param {Part} part
+     * @param {Sketch} sketch
+     * @param {Float64Array} keep
+     * @returns {Sheet[]}
+     */
+    trim(part, sketch, keep) {
+        _assertClass(part, Part);
+        _assertClass(sketch, Sketch);
+        const ptr0 = passArrayF64ToWasm0(keep, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.sheet_trim(this.__wbg_ptr, part.__wbg_ptr, sketch.__wbg_ptr, ptr0, len0);
+        if (ret[3]) {
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        var v2 = getArrayJsValueFromWasm0(ret[0], ret[1]);
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
     }
     /**
      * Its vertices, each once.
@@ -6713,6 +7505,19 @@ export class Sketch {
      */
     extrude_both_ways(distance) {
         const ret = wasm.sketch_extrude_both_ways(this.__wbg_ptr, distance);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The sides of `extrude` without its caps, as sheets: one for each loop of each region,
+     * gathered into one part, not fused.
+     * @param {number} distance
+     * @returns {Part}
+     */
+    extrude_open(distance) {
+        const ret = wasm.sketch_extrude_open(this.__wbg_ptr, distance);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -6935,6 +7740,21 @@ export class Sketch {
         return Part.__wrap(ret[0]);
     }
     /**
+     * The faces of `revolve` other than the regions at the start and end of the turn, as sheets
+     * gathered into one part. All the way round, a region's sheets are closed.
+     * @param {Axis} axis
+     * @param {number | null} [angle]
+     * @returns {Part}
+     */
+    revolve_open(axis, angle) {
+        _assertClass(axis, Axis);
+        const ret = wasm.sketch_revolve_open(this.__wbg_ptr, axis.__wbg_ptr, !isLikeNone(angle), isLikeNone(angle) ? 0 : angle);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
      * Turned about the plane's origin by `angle` degrees.
      * @param {number} angle
      * @returns {Sketch}
@@ -7014,6 +7834,36 @@ export class Sketch {
     sweep(path, frenet) {
         _assertClass(path, Path);
         const ret = wasm.sketch_sweep(this.__wbg_ptr, path.__wbg_ptr, isLikeNone(frenet) ? 0xFFFFFF : frenet ? 1 : 0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The faces of `sweep` other than its caps at the path's start and end, as sheets gathered
+     * into one part. Along a closed path a region's sheets are closed.
+     * @param {Path} path
+     * @param {boolean | null} [frenet]
+     * @returns {Part}
+     */
+    sweep_open(path, frenet) {
+        _assertClass(path, Path);
+        const ret = wasm.sketch_sweep_open(this.__wbg_ptr, path.__wbg_ptr, isLikeNone(frenet) ? 0xFFFFFF : frenet ? 1 : 0);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return Part.__wrap(ret[0]);
+    }
+    /**
+     * The regions carried along the path without turning: each point of the sketch follows the
+     * path moved to start there. The path must keep rising along the sketch's normal, or keep
+     * falling; a helix is not supported.
+     * @param {Path} path
+     * @returns {Part}
+     */
+    sweep_translated(path) {
+        _assertClass(path, Path);
+        const ret = wasm.sketch_sweep_translated(this.__wbg_ptr, path.__wbg_ptr);
         if (ret[2]) {
             throw takeFromExternrefTable0(ret[1]);
         }
@@ -8551,6 +9401,10 @@ function __wbg_get_imports() {
             const ret = arg0.call(arg1, arg2);
             return ret;
         }, arguments); },
+        __wbg_chain_new: function(arg0) {
+            const ret = Chain.__wrap(arg0);
+            return ret;
+        },
         __wbg_diffregion_new: function(arg0) {
             const ret = DiffRegion.__wrap(arg0);
             return ret;
@@ -8651,6 +9505,10 @@ function __wbg_get_imports() {
             const ret = Part.__wrap(arg0);
             return ret;
         },
+        __wbg_piece_new: function(arg0) {
+            const ret = Piece.__wrap(arg0);
+            return ret;
+        },
         __wbg_pocket_new: function(arg0) {
             const ret = Pocket.__wrap(arg0);
             return ret;
@@ -8673,6 +9531,10 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbg_set_name_2c630595dc90a7aa: function(arg0, arg1, arg2) {
             arg0.name = getStringFromWasm0(arg1, arg2);
+        },
+        __wbg_sharedfaces_new: function(arg0) {
+            const ret = SharedFaces.__wrap(arg0);
+            return ret;
         },
         __wbg_sharpcorner_new: function(arg0) {
             const ret = SharpCorner.__wrap(arg0);
@@ -8716,17 +9578,33 @@ function __wbg_get_imports() {
                 const a = state0.a;
                 state0.a = 0;
                 try {
+                    return wasm_bindgen_7702767d821d8969___convert__closures________invoke___golf_bind_58b090e65663d56a___topology__JsFace______false_(a, state0.b, arg0);
+                } finally {
+                    state0.a = a;
+                }
+            };
+            cb0._wbg_cb_unref = () => state0.a = 0;
+            // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [Ref(RustStruct { name: "Face", unique_crate_identifier: "golf_bind-4409fa0e1ded58f8" })], shim_idx: 1914, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = cb0;
+            return ret;
+        },
+        __wbindgen_generic_0000000000000002: function(arg0, arg1) {
+            var state0 = {a: arg0, b: arg1};
+            var cb0 = (arg0) => {
+                const a = state0.a;
+                state0.a = 0;
+                try {
                     return wasm_bindgen_7702767d821d8969___convert__closures________invoke___golf_bind_58b090e65663d56a___placement__JsLocation______false_(a, state0.b, arg0);
                 } finally {
                     state0.a = a;
                 }
             };
             cb0._wbg_cb_unref = () => state0.a = 0;
-            // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [Ref(RustStruct { name: "Location", unique_crate_identifier: "golf_bind-4409fa0e1ded58f8" })], shim_idx: 1862, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [Ref(RustStruct { name: "Location", unique_crate_identifier: "golf_bind-4409fa0e1ded58f8" })], shim_idx: 1916, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = cb0;
             return ret;
         },
-        __wbindgen_generic_0000000000000002: function(arg0, arg1) {
+        __wbindgen_generic_0000000000000003: function(arg0, arg1) {
             var state0 = {a: arg0, b: arg1};
             var cb0 = (arg0) => {
                 const a = state0.a;
@@ -8738,16 +9616,16 @@ function __wbg_get_imports() {
                 }
             };
             cb0._wbg_cb_unref = () => state0.a = 0;
-            // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [Ref(RustStruct { name: "Part", unique_crate_identifier: "golf_bind-4409fa0e1ded58f8" })], shim_idx: 1860, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            // Cast intrinsic for `Closure(Closure { owned: false, function: Function { arguments: [Ref(RustStruct { name: "Part", unique_crate_identifier: "golf_bind-4409fa0e1ded58f8" })], shim_idx: 1912, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
             const ret = cb0;
             return ret;
         },
-        __wbindgen_generic_0000000000000003: function(arg0) {
+        __wbindgen_generic_0000000000000004: function(arg0) {
             // Cast intrinsic for `F64 -> Externref`.
             const ret = arg0;
             return ret;
         },
-        __wbindgen_generic_0000000000000004: function(arg0, arg1) {
+        __wbindgen_generic_0000000000000005: function(arg0, arg1) {
             // Cast intrinsic for `Ref(String) -> Externref`.
             const ret = getStringFromWasm0(arg0, arg1);
             return ret;
@@ -8766,6 +9644,11 @@ function __wbg_get_imports() {
         __proto__: null,
         "./golf_js_bg.js": import0,
     };
+}
+
+function wasm_bindgen_7702767d821d8969___convert__closures________invoke___golf_bind_58b090e65663d56a___topology__JsFace______false_(arg0, arg1, arg2) {
+    _assertClass(arg2, Face);
+    wasm.wasm_bindgen_7702767d821d8969___convert__closures________invoke___golf_bind_58b090e65663d56a___topology__JsFace______false_(arg0, arg1, arg2.__wbg_ptr);
 }
 
 function wasm_bindgen_7702767d821d8969___convert__closures________invoke___golf_bind_58b090e65663d56a___placement__JsLocation______false_(arg0, arg1, arg2) {
@@ -8787,6 +9670,12 @@ const BodyFinalization = (typeof FinalizationRegistry === 'undefined')
 const BoundingBoxFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_boundingbox_free(ptr, 1));
+const ChainFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_chain_free(ptr, 1));
+const ChainListFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_chainlist_free(ptr, 1));
 const ClashFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_clash_free(ptr, 1));
@@ -8844,6 +9733,9 @@ const HoleListFinalization = (typeof FinalizationRegistry === 'undefined')
 const HoleStepFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_holestep_free(ptr, 1));
+const ImprintedFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_imprinted_free(ptr, 1));
 const InspectionFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_inspection_free(ptr, 1));
@@ -8895,6 +9787,12 @@ const PathFinalization = (typeof FinalizationRegistry === 'undefined')
 const PathSplineBuilderFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_pathsplinebuilder_free(ptr, 1));
+const PieceFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_piece_free(ptr, 1));
+const PiecesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_pieces_free(ptr, 1));
 const PlaneFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_plane_free(ptr, 1));
@@ -8919,6 +9817,9 @@ const RunFinalization = (typeof FinalizationRegistry === 'undefined')
 const SessionFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_session_free(ptr, 1));
+const SharedFacesFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_sharedfaces_free(ptr, 1));
 const SharpCornerFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_sharpcorner_free(ptr, 1));

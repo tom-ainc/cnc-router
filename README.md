@@ -1,7 +1,8 @@
 # Horizontal CNC router
 
 The Python tools use [uv](https://docs.astral.sh/uv/) and a pinned Golf nightly
-with the Simulation API. Run commands from the repository root. uv creates
+with the collision and system simulation APIs. The current release is
+`0.1.0.dev20261201013705`. Run commands from the repository root. uv creates
 `.venv` and installs the locked dependencies automatically; no global Golf
 installation or manual `PYTHONPATH` is needed.
 
@@ -21,8 +22,8 @@ requirement limits, measures, event log, and the gantry, Y carriage and Z slide
 moved by the recorded axes, with the tool tip's path and sliders that magnify
 the servo errors and the column's deflection. The page does not run the model.
 To rewrite the recordings without a full router.py run:
-`uv run python tools/sim_recordings.py [job ...]` (it needs a golf_py with
-`Run.export(precision=...)`, `transfer_url` parts and full-rate windows).
+`uv run python tools/sim_recordings.py [job ...]`. The pinned nightly includes
+the required recording API. The assets in `page/cinema/` come from the same release.
 
 Other commands:
 
