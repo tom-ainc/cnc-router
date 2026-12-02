@@ -42,7 +42,7 @@ def clear_travel(id, moving, fixed, displacement, tag, text, clearance=0.0):
     if hit is not None:
         evidence["obstruction"] = {"part": hit.obstacle(), "path_fraction": hit.path_fraction()}
     evidence["contacts"] = report.contacts
-    require(id, text, int(hit is not None), "<=", 0, "", case=tag, evidence=evidence)
+    require(id, text, int(hit is not None), "<=", 0, "", case=tag, evidence=evidence, method="geometry")
     SWEEPS.append(dict(req=id, case=tag, text=text, report=report, displacement=list(displacement),
                        obstacles=list(fixed), obstruction=evidence.get("obstruction")))
     return report

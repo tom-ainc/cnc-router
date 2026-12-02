@@ -7,6 +7,7 @@ polynomial piece per trapezoid phase (accelerate, cruise, decelerate), per dwell
 so Golf evaluates the reference at every step without calling Python.
 """
 import math
+import copy
 
 AXES = ("X", "Y", "Z")
 
@@ -80,7 +81,39 @@ def jobs(P):
 
     out["pfail"] = pf(False)
     out["pfail_drop"] = pf(True)
+    # Dedicated qualification cuts: one full-depth pass, both axes and directions.
+    # Future 3-phase equipment is a separate configuration, never evidence for the 15 A circuit.
+    for key, label, depth, feed, rpm in (
+        ("full_slot", "18 mm full-depth slot at 6 m/min", 18, 6, 18000),
+        ("three_phase", "Future 3-phase: 25 mm slot at 10 m/min", 25, 10, 12000),
+    ):
+        z = J["stock_t"] - depth
+        out[key] = {"label": label, "prog": [
+            {"op": "spindle", "rpm": rpm}, {"op": "rapid", "to": [200, 150, safe]},
+            {"op": "dwell", "t": J["spinup"]},
+            {"op": "feed", "to": [200, 150, z], "f": J["plunge"], "cut": {"plunge": True}},
+            *[{"op": "feed", "to": [x, y, z], "f": feed,
+               "cut": {"doc": depth, "woc": 25 if key == "three_phase" else 12}}
+              for x, y in [(2200, 150), (2200, 1050), (200, 1050), (200, 150)]],
+            {"op": "rapid", "to": [200, 150, safe]}, {"op": "spindle", "rpm": 0}],
+            "note": "Future spindle/supply configuration; excluded from current-circuit checks." if key == "three_phase" else "R26 qualification; full slot, not a multipass profile."}
     return out
+
+
+def job_params(P, key):
+    """Explicit configuration per qualification job; never mutate shared design parameters."""
+    Q = copy.deepcopy(P)
+    if Q.get("_qualification_job") == key:
+        return Q
+    Q["_qualification_job"] = key
+    if key == "three_phase":
+        Q["job"].update(tool_d=25, feed=10, rpm=12000)
+        Q["cut"].update(r=0.0125, k_feed=1.0)
+        Q["spindle"].update(P_cap=9000.0, T_max=9000 / (12000 * math.pi / 30))
+    elif key == "full_slot":
+        Q["job"].update(tool_d=12, feed=6, rpm=18000)
+        Q["cut"]["r"] = 0.006
+    return Q
 
 
 # ------------------------------------------------------------------ the planner

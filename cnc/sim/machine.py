@@ -266,9 +266,21 @@ def trips(run, machine):
     return out
 
 
+def job_timestep(P, key, fail_timing="exact"):
+    """Resolve near-slack rope tension in the stored-energy power-failure case.
+
+    JS parity explicitly retains the legacy step. Exact qualification uses half
+    the nominal step here; convergence compares this actual step against halves.
+    """
+    return P["dt"] / 2 if key == "pfail" and fail_timing == "exact" else P["dt"]
+
+
 def job_model(P, key, **kw):
     """The machine running one of page/sim.js's jobs from park. Its run length (plan + 0.6 s) is
     `.T`."""
+    if kw.get("timestep") is None:
+        kw["timestep"] = job_timestep(P, key, kw.get("fail_timing", "exact"))
+    P = planner.job_params(P, key)
     job = planner.jobs(P)[key]
     start = planner.start_of(P)
     pl = planner.plan(P, job["prog"], start)

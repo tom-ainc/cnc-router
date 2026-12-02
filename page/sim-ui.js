@@ -26,6 +26,8 @@ body.sim-mode .ctl { display: none; }
 .sim-sys > section { max-width: 100%; }
 #p-sim { display: flex; flex-direction: column; overflow: hidden; }
 #p-sim #sim-diag { display: block; flex: 1; min-height: 0; padding: 0; overflow: hidden; }
+.viewer-playback-footer { display: none; flex-shrink: 0; }
+body.sim-mode .viewer-playback-footer:not(:empty) { display: block; }
 .sim-bar { flex-shrink: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 7px 10px; display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
 .sim-bar .row2 { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .sim-bar button, .sim-bar select { font: inherit; min-height: 28px; padding: 3px 7px; }
@@ -336,20 +338,21 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
     }
 
     function render() {
+      $("sim-playback-slot").innerHTML = "";
       if (!R || !JOBS.length) { $("p-sim").innerHTML = `<div class="empty">No simulation recordings in this build: run router.py, or tools/sim_recordings.py.</div>`; return; }
       $("p-sim").innerHTML = `<div class="sim-note" id="sim-note" role="status"></div>
         <div class="sim-diag sim-sys" id="sim-diag" aria-label="Simulation block diagram"></div>
         <div id="sim-source" class="source-view" hidden><p class="empty">Double-click a leaf node to inspect its definition.</p></div>
-        <div class="sim-bar" aria-label="Simulation playback">
-          <div class="row2"><select id="sim-job" aria-label="Job">${JOBS.map(j => `<option value="${j.key}"${j.key === job ? " selected" : ""}>${j.label}</option>`).join("")}</select>
-            <button type="button" id="sim-play" disabled>Play</button>
-            <select id="sim-speed" aria-label="Playback speed">${[0.05, 0.1, 0.25, 0.5, 1, 2, 4].map(s => `<option value="${s}"${s === speed ? " selected" : ""}>${s}×</option>`).join("")}</select></div>
-          <div class="row2"><input id="sim-time" disabled type="range" step="any" min="0" max="1" value="0" aria-label="Simulation time"><span id="sim-t" class="num"></span></div>
-        </div>
         <div class="scope-cards" id="sim-scopes" aria-label="Scopes">${['Probe', 'Inputs', 'Outputs'].map((name, i) => `<section id="scope-${name.toLowerCase()}" class="scope-card" style="order:${i}" aria-label="${name} scopes"><header class="scope-card-heading"><b>${name}</b><button type="button" class="scope-popout" aria-label="Pop out ${name.toLowerCase()} scopes" title="Pop out"><svg class="lucide" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6m0-6-9 9M9 3H3v18h18v-6"/></svg></button></header><div class="scope-content"></div></section>`).join('')}</div>
         <div class="sim-sec sim-sys" id="sim-panels" aria-label="Measures and events"></div>
         <div id="sim-trust" class="sim-meas" hidden></div>
 `;
+      $("sim-playback-slot").innerHTML = `<div class="sim-bar" aria-label="Simulation playback">
+          <div class="row2"><select id="sim-job" aria-label="Job">${JOBS.map(j => `<option value="${j.key}"${j.key === job ? " selected" : ""}>${j.label}</option>`).join("")}</select>
+            <button type="button" id="sim-play" disabled>Play</button>
+            <select id="sim-speed" aria-label="Playback speed">${[0.05, 0.1, 0.25, 0.5, 1, 2, 4].map(s => `<option value="${s}"${s === speed ? " selected" : ""}>${s}×</option>`).join("")}</select></div>
+          <div class="row2"><input id="sim-time" disabled type="range" step="any" min="0" max="1" value="0" aria-label="Simulation time"><span id="sim-t" class="num"></span></div>
+        </div>`;
       trust();
       $("sim-job").onchange = (e) => load(e.target.value);
       $("sim-play").onclick = () => { if (!playback) return; if (playback.playing) playback.pause(); else playback.play(speed); };

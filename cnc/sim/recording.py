@@ -41,7 +41,7 @@ gs.library_file(__file__)
 
 INTERVAL = 0.01
 LONG_JOB = 60.0        # s: longer jobs are recorded every 2 × INTERVAL
-CUT_JOBS = ("profile", "pocket")
+CUT_JOBS = ("profile", "pocket", "full_slot")
 # The page's moving groups (cnc/outputs/page.py V.group) and the part each becomes in a recording.
 GROUP_PARTS = (("x", "gantry"), ("xy", "y_carriage"), ("xyz", "z_slide"))
 
@@ -84,12 +84,16 @@ SCOPES = (
     ("fd", "Drive force, belt / screw / rack", "N", _plain(("X.F_d", "X"), ("Y.F_d", "Y"), ("Z.F_d", "Z")), None),
     ("cut", "Cutting force", "N", _plain(("cut.F", "feed force"), ("cut.Fx", "x"), ("cut.Fy", "y"), ("cut.Fz", "z")), None),
     ("spw", "Spindle power", "W", _plain(("sp.P_cut", "cut"), ("sp.P_in", "VFD input")), None),
+    ("capacity", "Available cutting power after spindle losses", "W", _plain(("sp.P_available", "available")),
+     lambda P: [(P["cut"]["u"] * 12 * 18 * 100, "R26 full-depth slot demand")]),
     ("srpm", "Spindle speed", "rpm", [("sp.rpm", "actual", "solid", XYZ[0]), ("ref.rpm", "set", "dashed", XYZ[0])], None),
     ("col", "Column deflection at the head", "µm", _plain(("st.dx", "x, along the sheet"), ("st.dz", "z, normal to the bed")), None),
     ("rope", "Counterweight rope", "N", _plain(("cw.T", "tension")),
      lambda P: [(0.5 * P["axes"]["Y"]["cw"]["T0"], "R76 limit (50 % of static)")]),
     ("bus", "60 V buses", "V", _plain(("pw.X1.V", "X1"), ("pw.X2.V", "X2"), ("pw.Y.V", "Y"), ("pw.Z.V", "Z")),
      lambda P: [(0.9 * P["power"]["V_max"], "R72 limit")]),
+    ("driver", "Peak driver demand", "W", _plain(("pw.X1.P_drv", "X1"), ("pw.X2.P_drv", "X2"), ("pw.Y.P_drv", "Y"), ("pw.Z.P_drv", "Z")),
+     lambda P: [(P["power"]["psu_w"], "R33 peak demand limit")]),
     ("psu", "Supply load", "W", _plain(("pw.X1.P_psu", "X1"), ("pw.X2.P_psu", "X2"), ("pw.Y.P_psu", "Y"), ("pw.Z.P_psu", "Z")),
      lambda P: [(P["power"]["psu_w"], "R71 rating (100 ms average)")]),
     ("mains", "Mains current", "A", _plain(("pw.I_mains", "mains")),
@@ -106,15 +110,15 @@ WINDOW = 0.1
 FAIL_WINDOW = (0.05, 0.8)
 # The monitors whose moments get a full-rate window, and the variables (page/sim.js names) recorded
 # at full rate in the jobs that have them.
-WINDOW_MONITORS = ("me.contour", "me.util_X", "me.util_Y", "me.util_Z", "me.vbus", "me.rope_min")
-FULL_RATE = ("tip.contour", "tip.ex", "tip.ey", "tip.ez", "X.util", "Y.util", "Z.util", "cw.T",
+WINDOW_MONITORS = ("me.contour", "me.util_X", "me.util_Y", "me.util_Z", "me.vbus", "me.rope_min", "me.rope_max", "me.shaft_capacity", "me.mains_10s", "me.driver_peak_X1", "me.driver_peak_X2", "me.driver_peak_Y", "me.driver_peak_Z")
+FULL_RATE = ("pw.X1.P_drv", "pw.X2.P_drv", "pw.Y.P_drv", "pw.Z.P_drv", "sp.P_available", "tip.contour", "tip.ex", "tip.ey", "tip.ez", "X.util", "Y.util", "Z.util", "cw.T",
              "pw.X1.V", "pw.X2.V", "pw.Y.V", "pw.Z.V", "X.v", "Y.v", "Z.v")
 FACTOR = 1000          # the largest magnification the page offers for the servo errors and deflections
 SHOWN = 100.0          # mm: a job's factor is the largest 1-2-5 value up to FACTOR that shows its largest
                        # error or deflection at no more than this
 
 
-def names(m):
+def names(m, page=None):
     """page/sim.js signal names -> Golf variables: machine.names plus the tip's motion and the
     reference's accelerations and spindle speed."""
     out = dict(m.names)
@@ -124,6 +128,8 @@ def names(m):
         out[f"tip.ev{a}"] = getattr(m.tip, f"ev{a}")
         out[f"tip.ea{a}"] = getattr(m.tip, f"ea{a}")
         out[f"ref.a{a}"] = m.ref[f"a{a}"]
+    if page is not None and page.capacity is not None:
+        out["sp.P_available"] = page.capacity
     out["ref.rpm"] = m.ref["rpm"]
     return out
 
@@ -136,6 +142,7 @@ class PageSignals(Component):
 
     def __init__(self, parent, name, m):
         super().__init__(parent, name, "Servo errors for the 3D view; movement 2 s after a failure (R79)")
+        self.capacity = self.signal("available_cutting_power", m.spindle.T_max * abs(m.spindle.w) - m.spindle.P_loss_w, "W") if m.spindle else None
         self.servo = {A: self.signal(f"servo_{A}", m.axes[A].x - m.ref[f"p{A.lower()}"], "m") for A in machine.AXES}
         for A in machine.AXES:                     # the largest of each, for the job's magnification factor
             self.monitor(f"servo_max_{A}", "max", abs(self.servo[A]), unit="mm")
@@ -202,14 +209,25 @@ def measures(P, key, run, mon_ids):
     out = []
     add = lambda label, mid, limit, sense: out.append(                       # noqa: E731
         {"label": label, "monitor": mid, "limit": limit, "sense": sense}) if mid in mon_ids else None
-    if not key.startswith("pfail"):
+    if not key.startswith("pfail") and key != "three_phase":
         if key in CUT_JOBS:
             add("R69 contour error while cutting", "me.contour", float(L["contour"]), "max")
             add("R74 spindle droop while cutting", "me.droop", 0.10, "max")
         for A in machine.AXES:
             add(f"R70 torque used, {A}", f"me.util_{A}", 0.80, "max")
         add("R76 least rope tension (50 % of static)", "me.rope_min", 0.5 * cw_T0, "min")
+    if not key.startswith("pfail"):
+        for A, rid in zip(machine.AXES, ("R17", "R18", "R19")):
+            add(f"{rid} torque utilisation (1.5× margin)", f"me.util_{A}", 1 / 1.5, "max")
+        add("R35 working rope tension", "me.rope_max", L["rope_mbl"] / 5, "max")
+    if key == "three_phase":
+        return out  # No installed-circuit claims for the future spindle configuration.
+    if not key.startswith("pfail"):
+        add("R25 mains current, 10 s average", "me.mains_10s", .8 * L["mains"], "max")
+    if key == "full_slot":
+        add("R26 available cutting power", "me.shaft_capacity", P["cut"]["u"] * 12 * 18 * 100, "min")
     for k in ("X1", "X2", "Y", "Z"):
+        add(f"R33 {k} peak driver demand", f"me.driver_peak_{k}", float(P["power"]["psu_w"]), "max")
         add(f"R71 supply {k} load, 100 ms average", f"me.psu_{k}", float(P["power"]["psu_w"]), "max")
     add("R72 highest bus voltage", "me.vbus", 0.9 * P["power"]["V_max"], "max")
     add("R73 mains current, 1 s average", "me.mains_1s", float(L["mains"]), "max")
@@ -234,7 +252,9 @@ def _job(P, key, options):
 
 def _advance(m, run):
     m.rest(run)
-    run.advance(math.ceil(m.T / m.dt - 1e-9) * m.dt)
+    progress = run.advance(math.ceil(m.T / m.dt - 1e-9) * m.dt)
+    if not progress["complete"] or run.time + 1e-9 < m.T:
+        raise RuntimeError("Incomplete run cannot be published as requirement evidence")
 
 
 def windows(m, monitors):
@@ -269,7 +289,7 @@ def run_recorded(P, key, parts, tip_min_mm, tip_mm, interval=None, **options):
     m, page = _job(P, key, options)
     if interval is None:
         interval = INTERVAL if m.T <= LONG_JOB else 2 * INTERVAL
-    nm = names(m)
+    nm = names(m, page)
     used = [n for _, _, _, lines, _ in SCOPES for n, *_ in lines if n in nm]
     full = [nm[n] for n in FULL_RATE if n in nm] if spans else []
     move = [m.ref["px"], m.ref["py"], m.ref["pz"], *page.servo.values(), m.st.dx, m.st.head_z.node.position]
@@ -298,7 +318,7 @@ def run_recorded(P, key, parts, tip_min_mm, tip_mm, interval=None, **options):
     }
     text = run.export(parts=[{"name": n, "transfer_url": u} for n, u in parts],
                       bodies=bodies(P, tip_min_mm, page.servo), views=views, precision=6)
-    info = {"steps": run.steps, "seconds": run.time, "run_s": t2 - t1, "find_s": t1 - t0,
+    info = {"result": m.measures.result(run), "steps": run.steps, "seconds": run.time, "run_s": t2 - t1, "find_s": t1 - t0,
             "export_s": time.perf_counter() - t2, "variables": len(set(used)) + len(move),
             "full_rate": len(full) + len(move) if spans else 0, "windows": spans, "interval": interval,
             "fail_time": m.fail_time, "magnify": magnify, "signals": {n: vid(n) for n in nm if n in used or n in FULL_RATE}}
@@ -326,7 +346,30 @@ def part_transfers(items, world):
     return out
 
 
-def write_recordings(P, transfers, folder, tip_min_mm, tip_mm, keys=None, page_root="page"):
+def assert_same_result(expected, recorded, path="result"):
+    """Fail publication if the displayed run is not the checked numerical evidence.
+
+    Additional recording monitors may reorder arithmetic; allow only floating-point
+    roundoff, not the old cross-solver parity tolerance. Missing metrics fail closed.
+    """
+    if isinstance(recorded, dict):
+        for key, value in recorded.items():
+            if key not in expected:
+                raise ValueError(f"{path}.{key}: missing checked evidence")
+            assert_same_result(expected[key], value, f"{path}.{key}")
+    elif isinstance(recorded, (list, tuple)):
+        if len(expected) != len(recorded):
+            raise ValueError(f"{path}: evidence shape mismatch")
+        for i, value in enumerate(recorded):
+            assert_same_result(expected[i], value, f"{path}[{i}]")
+    elif isinstance(recorded, (float, int)) and not isinstance(recorded, bool):
+        if not isinstance(expected, (float, int)) or not math.isclose(expected, recorded, rel_tol=1e-8, abs_tol=1e-9):
+            raise ValueError(f"{path}: checked {expected} != recorded {recorded}")
+    elif expected != recorded:
+        raise ValueError(f"{path}: checked {expected} != recorded {recorded}")
+
+
+def write_recordings(P, transfers, folder, tip_min_mm, tip_mm, keys=None, page_root="page", expected_results=None):
     """Runs the jobs (`keys`, default every job) and writes their recordings to `folder`, with the
     parts' transfer files in `folder`/parts (named by a hash of their content); returns the index
     for viewer_data.json's sim.recordings: {"jobs": [{key, label, note, file, bytes, seconds,
@@ -355,6 +398,8 @@ def write_recordings(P, transfers, folder, tip_min_mm, tip_mm, keys=None, page_r
              "parts": {name: {"file": f"{rel}/{p}", "members": mem, "bytes": b} for name, (p, mem, b) in files.items()}}
     for key in keys or list(jobs):
         run, text, info = run_recorded(P, key, parts, tip_min_mm, tip_mm)
+        if expected_results is not None:
+            assert_same_result(expected_results[key], info['result'], key)
         body = text.encode()
         path = os.path.join(folder, f"{key}.json.gz")
         tmp = path + ".tmp"

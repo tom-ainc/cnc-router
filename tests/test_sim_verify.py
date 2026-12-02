@@ -153,12 +153,8 @@ class Convergence(unittest.TestCase):
                 self.assertLess(c["change"], CONV_LIMIT[0])
 
     def test_r84_pfail(self):
-        """pfail is not in page/sim.js's convergence() (D-23); Golf runs it and holds it to R84's
-        limit too. Known failure, left for the user (additions/verify.md, docs/simulation-
-        machine.md): "pfail: rope_min" changes 2.24 % from dt to dt/2 (9.567 → 9.782 N; dt/4
-        9.878 N, rk4 9.975 N; the ratio of successive changes is 2.2, first order). It is the least
-        tension of a rope that is nearly slack after the failure (T0 = 661 N), so 0.21 N is a
-        2.2 % change of the value and 0.03 % of T0. The limit is not changed here."""
+        """Power-failure rope tension must satisfy the unchanged 2% convergence limit.
+        Exact fault runs use a 0.05 ms base step to resolve the near-slack transient."""
         for k, c in golf_verify()["conv_pfail"].items():
             with self.subTest(k):
                 self.assertLess(c["change"], CONV_LIMIT[0])
@@ -214,7 +210,7 @@ class DynamicsR80R84(unittest.TestCase):
     def _calls(verify_):
         from tests.test_sim_jobs import JOBS, _dynamics_stubs, results
         r = results()
-        R = {k: r["js"][k] for k in JOBS}
+        R = {k: v for k, v in r["js"].items() if not k.startswith("_")}
         R.update({"_ms": r["js"]["_ms"], "_verify": verify_, "_ms_verify": 0})
         with _dynamics_stubs(R, r["P"]) as calls:
             import cnc.checks.dynamics  # noqa: F401

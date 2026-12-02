@@ -219,3 +219,56 @@ test('switching requirements within one driver preserves playback while switchin
   assert.deepEqual(activations,['p-req']);
   assert.equal(context.activeDriver,null);
 });
+
+test('URL pane state round-trips placement, clones, focus and maximization', () => {
+  const layout = new PaneLayout();
+  layout.add('dg');
+  const clone = layout.add('model-view');
+  layout.add('empty');
+  const floating = layout.add('p-if');
+  layout.select(clone); layout.maximize(floating);
+  const state = JSON.parse(JSON.stringify(layout.snapshot()));
+  const restored = new PaneLayout();
+  assert.equal(restored.restore(state, new Set(['model-view', 'dg', 'empty', 'p-if'])), true);
+  assert.deepEqual(restored.snapshot(), state);
+  assert.equal(restored.panes.filter(p => p.key === 'main-model').length, 1);
+  assert.equal(new Set(restored.panes.map(p => p.key)).size, 5);
+});
+
+test('URL pane state rejects invalid shapes, filters unknown tools and allows all panes closed', () => {
+  const layout = new PaneLayout(), allowed = new Set(['model-view', 'dg']);
+  const before = layout.snapshot();
+  for (const state of [null, {}, {panes: 'bad'}, {panes: [{type: 'missing'}]}]) {
+    assert.equal(layout.restore(state, allowed), false);
+    assert.deepEqual(layout.snapshot(), before);
+  }
+  layout.restore({panes: [null, {type: 'dg'}, {type: 'dg'}, {type: 'missing'}]}, allowed);
+  assert.equal(layout.panes.length, 1);
+  assert.equal(layout.panes[0].type, 'dg');
+  assert.equal(layout.restore({panes: []}, allowed), true);
+  assert.equal(layout.panes.length, 0);
+});
+
+test('URL updates coalesce changes, preserve other parameters, and clear deselected requirements', () => {
+  const source = fs.readFileSync('page/workspace.js', 'utf8');
+  const start = source.indexOf('    function syncUrl()'), end = source.indexOf('    function restoreUrl()', start);
+  const pending = [], writes = [], layout = new PaneLayout();
+  const window = {
+    location: {href: 'https://example.test/router/?project=cnc#view'},
+    history: {state: {keep: true}, replaceState(state, title, url) { writes.push(url.href); window.location.href = url.href; }},
+  };
+  const P = {selReq: 'R69'};
+  const context = vm.createContext({restoringUrl: false, urlPending: false, queueMicrotask: f => pending.push(f), URL, window, P, layout, activeDriver: null});
+  vm.runInContext(source.slice(start, end), context);
+  context.syncUrl(); layout.add('dg'); context.syncUrl();
+  assert.equal(pending.length, 1); pending.shift()();
+  let url = new URL(writes[0]);
+  assert.equal(url.searchParams.get('req'), 'R69');
+  assert.equal(url.searchParams.get('project'), 'cnc');
+  assert.equal(url.hash, '#view');
+  assert.equal(JSON.parse(url.searchParams.get('panes')).panes.length, 2);
+  P.selReq = null; context.syncUrl(); pending.shift()();
+  assert.equal(new URL(writes[1]).searchParams.has('req'), false);
+  context.syncUrl(); pending.shift()(); assert.equal(writes.length, 2);
+  context.restoringUrl = true; context.syncUrl(); assert.equal(pending.length, 0);
+});

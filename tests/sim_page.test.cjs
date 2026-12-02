@@ -27,16 +27,16 @@ test('simulation requirements open the job and moment of their worst case', () =
   const S = load(['page/sim-page.js']).window.SIMPAGE;
   const J = Object.fromEntries(R.jobs.map(j => [j.key, j]));
   const r69 = S.focusReq('R69', R.jobs);
-  const cut = ['profile', 'pocket'].sort((a, b) => J[b].monitors['me.contour'].value - J[a].monitors['me.contour'].value)[0];
+  const cut = ['profile', 'pocket', 'full_slot'].sort((a, b) => J[b].monitors['me.contour'].value - J[a].monitors['me.contour'].value)[0];
   assert.equal(r69.job, cut);
-  assert.equal(r69.job, Object.keys(V.sim.results).filter(k => ['profile', 'pocket'].includes(k)).sort((a, b) => V.sim.results[b].contour - V.sim.results[a].contour)[0]);
+  assert.equal(r69.job, Object.keys(V.sim.results).filter(k => ['profile', 'pocket', 'full_slot'].includes(k)).sort((a, b) => V.sim.results[b].contour - V.sim.results[a].contour)[0]);
   assert.equal(r69.t, J[cut].monitors['me.contour'].time);
   assert.deepEqual([...r69.probe], ['tip.contour']);
   const r73 = S.focusReq('R73', R.jobs);
   assert.equal(r73.t, J[r73.job].monitors['me.mains_1s'].time);
   const r76 = S.focusReq('R76', R.jobs);
   assert.ok(!r76.job.startsWith('pfail'));
-  for (const j of R.jobs.filter(j => !j.key.startsWith('pfail'))) assert.ok(j.monitors['me.rope_min'].value >= J[r76.job].monitors['me.rope_min'].value);
+  for (const j of R.jobs.filter(j => !j.key.startsWith('pfail') && j.key !== 'three_phase')) assert.ok(j.monitors['me.rope_min'].value >= J[r76.job].monitors['me.rope_min'].value);
   const r77 = S.focusReq('R77', R.jobs);
   assert.equal(r77.job, 'pfail_drop');
   assert.equal(r77.t, J.pfail_drop.fail_time);
@@ -53,13 +53,16 @@ test('the tab lists the jobs and claims the simulation requirements', () => {
   const P = { V, $: el, status: () => 'pass', pose: {}, applyPose() {}, highlight() {}, clearAnnot() {}, viewer: {}, items: {}, setItem() {},
               cinema: {}, file: async () => null, reqChip: (id) => id, bindReqChips() {} };
   comp.init(P); comp.render();
-  for (const j of R.jobs) assert.match(el('p-sim').innerHTML, new RegExp(`value="${j.key}"`));
+  for (const j of R.jobs) assert.match(el('sim-playback-slot').innerHTML, new RegExp(`value="${j.key}"`));
   assert.ok(comp.claimsReq('R69') && comp.claimsReq('R79'));
   assert.ok(!comp.claimsReq('R1'));
   assert.ok(!comp.claimsReq('R80'), 'model checks do not open unrelated job playback');
   assert.match(el('p-sim').innerHTML, /id="sim-diag"/);
   assert.doesNotMatch(el('p-sim').innerHTML, /id="sim-motion"|id="sim-reqs"/);
-  assert.ok(el('p-sim').innerHTML.indexOf('id="sim-diag"') < el('p-sim').innerHTML.indexOf('class="sim-bar"'));
+  assert.doesNotMatch(el('p-sim').innerHTML, /sim-bar|id="sim-play"|id="sim-time"/);
+  assert.match(el('sim-playback-slot').innerHTML, /id="sim-play"/);
+  assert.match(el('sim-playback-slot').innerHTML, /id="sim-time"/);
+  assert.match(fs.readFileSync('page/index.html', 'utf8'), /id="sim-playback-slot" class="viewer-playback-footer"/);
   assert.match(fs.readFileSync('page/index.html', 'utf8'), /id="sim-motion" class="sim-motion viewer-simulation-footer"/);
   comp.focusChecks('R80');
   assert.match(el('sim-trust').innerHTML, /Drive frequencies/);
@@ -193,4 +196,15 @@ test('leaf scopes include component IO and a signal leaf’s own output', () => 
     assert.equal(views[1].title,'Outputs · m');
     assert.equal(views[1].series[0].variable,'position');
   }
+});
+
+
+test('migrated sizing requirements open native qualification evidence', () => {
+  const S = load(['page/sim-page.js']).window.SIMPAGE;
+  const r18 = S.focusReq('R18', R.jobs);
+  assert.equal(r18.job, 'three_phase');
+  assert.equal(r18.path, 'Y');
+  assert.equal(S.focusReq('R26', R.jobs).job, 'full_slot');
+  for (const id of ['R25', 'R33', 'R73']) assert.notEqual(S.focusReq(id, R.jobs).job, 'three_phase');
+  for (const id of ['R17','R18','R19','R25','R26','R33','R35']) assert.equal(V.viz[id].sim, true);
 });

@@ -36,12 +36,14 @@ def run_job(P, key, custom=None, parameters=None, **options):
     t3 = time.perf_counter()
     n = math.ceil(m.T / m.dt - 1e-9)
     progress = run.advance(n * m.dt)
+    if not progress["complete"] or run.time + 1e-9 < m.T:
+        raise RuntimeError(f"{key}: incomplete dynamics run cannot provide requirement evidence")
     t4 = time.perf_counter()
     r = m.measures.result(run)
     t5 = time.perf_counter()
     spec = model.spec
     r["golf"] = {
-        "options": dict(options),
+        "options": dict(options), "timestep": m.dt,
         "complete": progress["complete"],
         "steps": run.steps,
         "events": run.events(),

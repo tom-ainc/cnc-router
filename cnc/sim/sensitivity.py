@@ -133,6 +133,7 @@ def _task(args):
     """One job of one row (i None: the unvaried parameters) in a worker process."""
     from . import run
     P, i, key, options, rebuild = args
+    P = planner.job_params(P, key)
     t0 = time.perf_counter()
     if i is None:
         r = run.run_job(P, key, **options)
@@ -143,7 +144,7 @@ def _task(args):
         r["modes"] = measures.modes(Q)
     g = r.pop("golf")
     r["golf"] = {"model_digest": g["model_digest"], "parameter_digest": g["parameter_digest"],
-                 "complete": g["complete"], "steps": g["steps"], "run_s": g["timing"]["run_s"],
+                 "complete": g["complete"], "trips": g["trips"], "steps": g["steps"], "run_s": g["timing"]["run_s"],
                  "wall_s": time.perf_counter() - t0, "pid": os.getpid()}
     return i, key, r
 
@@ -183,6 +184,7 @@ def sweep(P=None, which=None, base=True, processes=None, rebuild=False, **option
         Ri = {k: R[i][k] for k in keys}
         out["rows"].append({"i": i, "name": name, "f": f, "checks": ck.checks(Q, Ri),
                             "change": "rebuild" if rebuild else "live", "set": live,
+                            "set_by_job": {k: varied(planner.job_params(P, k), i)[3] for k in keys},
                             "digest": {"model": {k: Ri[k]["golf"]["model_digest"] for k in keys},
                                        "parameters": {k: Ri[k]["golf"]["parameter_digest"] for k in keys}}})
     out["jobs"] = {("base" if i is None else str(i)): jobs for i, jobs in R.items()}

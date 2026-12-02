@@ -11,6 +11,8 @@ JS-compatible value stays `v`; `margin` is the same without the floor (negative 
 before the normal stopping distance), and `back` the largest travel against v0 after the failure,
 which page/sim.js does not check.
 """
+from . import qualification
+
 AXES = ("X", "Y", "Z")
 
 
@@ -38,10 +40,10 @@ def checks(P, R):
     """R69-R79 as page/sim.js checks(P, R), plus `case` (the job that sets the value) and, for R77,
     `margin` and `back` (D-11)."""
     L = P["limits"]
-    jobs = _job_keys(R)
+    jobs = qualification.current_jobs(R)
     run = [k for k in jobs if not k.startswith("pfail")]
     fails = [k for k in jobs if k.startswith("pfail")]
-    cut = [k for k in ("profile", "pocket") if k in R]
+    cut = [k for k in qualification.CURRENT_CUTS if k in R]
 
     def worst(keys, f, pick):
         values = {k: f(k) for k in keys}
@@ -80,6 +82,12 @@ def checks(P, R):
         f = R[k]["fail"]
         return max(abs(f["xs"][i] - f["x2"][i]) * 1000 if f.get("x2") else 0.0 for i in range(3))
     put("R79", worst(fails, creep, max), 0.01, "<=")
+    if "full_slot" in R:
+        for case in qualification.cases(P, R):
+            rid, v = case['id'], case['value']
+            old = c.get(rid)
+            if old is None or v is None or (old['v'] is not None and (v < old['v'] if case['op'] == '>=' else v > old['v'])):
+                c[rid] = {'v': v, 'lim': case['limit'], 'op': case['op'], 'case': case['case']}
     for q in c.values():
-        q["ok"] = q["v"] <= q["lim"] if q["op"] == "<=" else q["v"] >= q["lim"]
+        q["ok"] = q["v"] is not None and (q["v"] <= q["lim"] if q["op"] == "<=" else q["v"] >= q["lim"])
     return c

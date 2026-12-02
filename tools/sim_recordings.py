@@ -37,9 +37,14 @@ def main():
     for name, data, members in transfers:
         print(f"  part {name}: {len(members)} parts, {len(data) / 1e6:.1f} MB", flush=True)
     keys = sys.argv[1:] or None
-    index = recording.write_recordings(params.load(), transfers, "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN), keys=keys)
     path = ROOT / "page" / "viewer_data.json"
     V = json.loads(path.read_text())
+    from cnc import simulation
+    P = params.load()
+    if V.get("sim", {}).get("digest") != simulation.digest(P):
+        raise RuntimeError("Requirement evidence is stale; run dev.py to regenerate checks and recordings together")
+    index = recording.write_recordings(P, transfers, "page/jobs", TIP_MIN, wpt(0, 0, TIP_MIN), keys=keys,
+                                       expected_results=V["sim"]["results"])
     old = (V.get("sim") or {}).get("recordings")
     if keys and old:                              # some jobs: keep the others' entries
         new = {j["key"]: j for j in recording.page_index(index)["jobs"]}

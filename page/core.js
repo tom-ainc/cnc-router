@@ -92,10 +92,14 @@
   const counts = { pass: 0, fail: 0, open: 0 }, sc = {};
   reqs.forEach(r => { counts[status(r.id)]++; sc[standing(r.id)] = (sc[standing(r.id)] || 0) + 1; });
   const unconf = S.assumptions.filter(a => !a.confirmed).length;
-  $("tally").innerHTML = ["fail", "test_fail", "not_verified", "draft", "provisional", "credible", "validated", "not_checked"].filter(k => sc[k])
-      .map(k => `<span class="pill ${STANDING[k][1]}" title="${k === "draft" ? "the requirement or its limit is not confirmed by you" : k === "provisional" ? "rests on something not confirmed, a model not checked, or a guess that could flip it" : ""}">${sc[k]} ${STANDING[k][0].toLowerCase()}</span>`).join("") +
-    `<span class="pill neutral" title="nothing is done until it is tested on the real thing">${sc.validated || 0} validated</span>` +
-    `<span class="pill neutral">${unconf} of ${S.assumptions.length} assumptions unconfirmed</span>`;
+  const standingKeys = Object.keys(STANDING);
+  const summaryChart = `<section class="req-summary" aria-label="Requirement standings"><div class="summary-heading">Design checks <b>${reqs.length} requirements</b></div>` +
+    `<div class="status-chart" role="img" aria-label="${standingKeys.filter(k => sc[k]).map(k => `${STANDING[k][0]}: ${sc[k]}`).join('; ')}">${standingKeys.filter(k => sc[k]).map(k => `<span class="${STANDING[k][1]}" style="flex:${sc[k]}" title="${STANDING[k][0]}: ${sc[k]}"></span>`).join("")}</div>` +
+    `<div class="status-legend">${standingKeys.filter(k => sc[k]).map(k => `<span><i class="status-dot ${STANDING[k][1]}"></i>${STANDING[k][0]} <b>${sc[k]}</b></span>`).join("")}</div><p>${unconf} of ${S.assumptions.length} assumptions unconfirmed</p></section>`;
+  $("tally").hidden = true;
+  const escapeReq = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  const actionIcon = '<span aria-hidden="true">↗</span>';
+
 
   // stat tiles: each opens the requirement behind it
   // V.tiles: [{label, value, unit, req, note, digits}]; digits fixes the decimals, else fmt
@@ -107,17 +111,113 @@
     el.addEventListener("click", go); el.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
   });
 
+  // Concise display titles; full acceptance criteria remain in the detail view.
+  const reqTitles = {
+    "R1": "X travel past sheet edges",
+    "R2": "Y travel past sheet edges",
+    "R3": "Z travel ≥ 300 mm",
+    "R4": "Bed tilt: 10°",
+    "R5": "Tool reach into spoilboard",
+    "R6": "Machine height ≤ 1800 mm",
+    "R7": "Floor frame depth ≤ 1000 mm",
+    "R8": "Parked depth ≤ 1000 mm",
+    "R9": "Part overlap at mid-sheet",
+    "R10": "Floor frame / bed clearance",
+    "R11": "Retracted X travel clearance",
+    "R12": "Cutting head clearance",
+    "R13": "Y travel clearance",
+    "R14": "Front sheet loading access",
+    "R15": "Centre of mass inside feet",
+    "R16": "Forward tipping resistance",
+    "R17": "X drive torque margin",
+    "R18": "Y drive torque margin",
+    "R19": "Z drive torque margin",
+    "R20": "Y screw critical speed",
+    "R21": "Power-off head brake",
+    "R22": "Column bending ≤ 0.02 mm",
+    "R23": "Spindle speed: 24,000 rpm",
+    "R24": "VFD output current ≤ 11 A",
+    "R25": "Continuous circuit draw",
+    "R26": "Full-depth plywood cutting power",
+    "R27": "Electrical safety wiring",
+    "R28": "Sheet clamping",
+    "R29": "Head sweep guarding",
+    "R30": "Spindle current ≤ 17.8 A",
+    "R31": "Spindle cooling fan supply",
+    "R32": "Motor clash envelope",
+    "R33": "Motor supply peak power",
+    "R34": "Brake holds after rope failure",
+    "R35": "Rope breaking load margin",
+    "R36": "Sheave diameter / rope life",
+    "R37": "Counterweight travel clearance",
+    "R38": "Rope travel clearance",
+    "R39": "Z stroke clearance",
+    "R40": "Ball-nut flange clearance",
+    "R41": "Cable chain bend radius",
+    "R42": "Cable chain fill ≤ 60%",
+    "R43": "Cable chain inner height",
+    "R44": "Top rail beam deflection",
+    "R45": "Spoilboard plunge deflection",
+    "R46": "Tool displacement from twist",
+    "R47": "Total structural tool deflection",
+    "R48": "Rail face alignment",
+    "R49": "Weldment stress relief",
+    "R50": "Detailed part envelopes",
+    "R51": "Head mass allowances",
+    "R52": "Tool pocket clearance",
+    "R53": "Counterweight mass accuracy",
+    "R54": "Tool insertion clearance",
+    "R55": "Cable chain travel envelope",
+    "R56": "Ceiling clearance ≥ 100 mm",
+    "R57": "Every part fitted once",
+    "R58": "Manual handling ≤ 25 kg",
+    "R59": "Subassembly build order",
+    "R60": "Fastener fit and engagement",
+    "R61": "Part insertion paths",
+    "R62": "Fastener tool access",
+    "R63": "Cable and hose routing",
+    "R64": "Build playback completeness",
+    "R65": "Weld fit and build order",
+    "R66": "Built machine part overlap",
+    "R67": "Cabinet cooling ≤ 10 K rise",
+    "R68": "Services / moving part clearance",
+    "R69": "Cutting path error ≤ 0.1 mm",
+    "R70": "Motor torque utilisation ≤ 80%",
+    "R71": "Supply load ≤ 350 W",
+    "R72": "Braking bus voltage ≤ 90 V",
+    "R73": "Mains current ≤ 15 A",
+    "R74": "Spindle speed regulation",
+    "R75": "Drive and column mode frequencies",
+    "R76": "Minimum rope tension",
+    "R77": "Power-failure stopping distance",
+    "R78": "Power-failure rope peak tension",
+    "R79": "Power-failure axis holding",
+    "R80": "Simulated natural frequency",
+    "R81": "Simulation energy conservation",
+    "R82": "Simulated steady motor torque",
+    "R83": "Simulation initial equilibrium",
+    "R84": "Solver time-step convergence"
+};
+
   // requirements list
-  function reqRow(r) {
+  function reqRow(r, compact = false) {
+    if (compact) {
+      const sd = standing(r.id), title = r.short_title || reqTitles[r.id] || r.text.replace(/\bshall\s+(?:be\s+)?/gi, '').replace(/^(?:The |It )/i, '').replace(/\s*\([^)]*\)/g, '');
+      const symbol = { fail: '×', open: '!', pass: '✓', neutral: '○' }[STANDING[sd][1]];
+      return `<div class="req req-compact" tabindex="0" role="button" data-req="${r.id}" id="row-${r.id}" title="${escapeReq(r.text)}"><span class="req-status ${STANDING[sd][1]}" role="img" aria-label="${STANDING[sd][0]}">${symbol}</span><span class="id">${r.id}</span><span class="txt">${escapeReq(title)}</span></div>`;
+    }
     const x = res[r.id] || {}, s = status(r.id), sd = standing(r.id);
-    let meta = `<span class="pill ${STANDING[sd][1]}">${STANDING[sd][0]}</span>`;
+    const unit = r.unit ? " " + r.unit : "";
+    const operator = r.kind === "max" ? "≤" : r.kind === "min" ? "≥" : "=";
+    const acceptance = r.limit != null ? `limit ${operator} ${fmt(r.limit)}${unit}` : 'Requirement and acceptance criteria';
+    const confirmation = Page.confirm?.requirement(r, acceptance) || `<span>${escapeReq(acceptance)}</span>`;
+    let meta = `<span class="pill ${s}">${statusWord[s]}</span>`;
     let bar = "";
     if (r.method === "outside") {
       meta += `<span>${(r.extra && r.extra.why) || ""}</span>`;
     } else if (r.limit != null && x.measured != null) {
       const u = r.unit ? " " + r.unit : "";
-      const op = r.kind === "max" ? "≤" : r.kind === "min" ? "≥" : "=";
-      meta += `<span>measured <span class="num">${fmt(x.measured)}${u}</span></span><span>limit <span class="num">${op} ${fmt(r.limit)}${u}</span></span>`;
+      meta += `<span>measured = <span class="num">${fmt(x.measured)}${u}</span></span>`;
       if (x.margin != null && r.unit !== "mm^3") meta += `<span>margin <span class="num">${fmt(x.margin)}${u}</span></span>`;
       if (x.cases && x.cases.length > 1) meta += `<span>worst of ${x.cases.length} cases</span>`;
       if (r.limit !== 0 && r.kind !== "equal") {
@@ -127,6 +227,7 @@
     } else if (x.measured != null) {
       meta += `<span class="num">${fmt(x.measured)}</span>`;
     }
+    const assumptions = Page.confirm?.assumptions(r) || "";
     const ev = x.evidence && x.evidence.tool ? `<dt>How it was computed</dt><dd>${x.evidence.tool}</dd><dt>Leaves out</dt><dd>${x.evidence.leaves_out}</dd>` : "";
     const before = x.before && x.before.margin != null && x.margin != null && Math.abs(x.before.margin - x.margin) > 1e-6
       ? `<dt>Before the last change</dt><dd>margin ${fmt(x.before.margin)} ${r.unit || ""}</dd>` : "";
@@ -134,17 +235,18 @@
       ? `<dt>Cases</dt><dd><table>${worstCases(x.cases, r).map(c => `<tr><td>${c.case}</td><td class="num">${fmt(c.measured)}</td><td>${c.status}</td></tr>`).join("")}</table></dd>` : "";
     const interfaces = S.interfaces.filter(i => r.applies_to.includes(i.a) || r.applies_to.includes(i.b));
     const validations = validationViews(r.id);
-    const validationActions = validations.length ? `<div class="req-actions" aria-label="Validation views">${validations.map(([pane, label]) => `<button type="button" data-work="${pane}">${label}</button>`).join("")}</div>` : "";
-    const related =
-      (Page.confirm ? Page.confirm.markup(r) : "") +
-      (interfaces.length ? `<dt>Related interfaces</dt><dd>${interfaces.map(i => `<div class="req-child"><b>${i.id}</b> ${i.text}</div>`).join("")}</dd>` : "");
-    const parts = r.applies_to.map(n => `<span class="chip" data-node="${n}">${n === "P" ? "whole machine" : n}</span>`).join(" ");
+    const validationActions = validations.length ? `<div class="req-actions" aria-label="Validation views">${validations.map(([pane, label]) => `<button type="button" data-work="${pane}">${actionIcon}${label}</button>`).join("")}</div>` : "";
+    const scope = r.extra?.verification_scope ? `<dt>Verification coverage</dt><dd>${escapeReq(r.extra.verification_scope)}</dd>` : "";
+    const refs = (r.extra?.related_requirements || []).filter(id => reqs.some(q => q.id === id));
+    const relatedReqs = refs.length ? `<dt>Related requirements</dt><dd class="req-actions">${refs.map(id => `<button type="button" data-related-req="${id}">${actionIcon}${id} · ${escapeReq(reqTitles[id] || id)}</button>`).join('')}</dd>` : '';
+    const related = scope + relatedReqs + (interfaces.length ? `<dt>Related interfaces</dt><dd>${interfaces.map(i => `<button type="button" class="req-interface" data-interface="${i.id}">${actionIcon}<b>${i.id}</b> ${escapeReq(nodes[i.a]?.name || ifName(i.a))} ↔ ${escapeReq(nodes[i.b]?.name || ifName(i.b))}</button>`).join("")}</dd>` : "");
+    const parts = r.applies_to.map(n => `<button type="button" class="req-node" data-node="${n}">${actionIcon}${n === "P" ? "whole machine" : n}</button>`).join(" ");
     return `<div class="req" tabindex="0" data-req="${r.id}" id="row-${r.id}">
       <div class="id">${r.id}</div><div class="txt">${r.text}</div>
-      <div class="meta">${meta}</div>${bar}${validationActions}
-      <dl class="detail"><dt>About</dt><dd>${parts}</dd><dt>Source</dt><dd>${{ stated: "stated by you", implied: "implied by what it is for (not confirmed)", assumed: "a limit I chose (not confirmed)" }[r.source] || r.source}, checked by ${r.method}</dd>
+      <div class="req-acceptance">${confirmation}<div class="meta">${meta}</div></div>${bar}${validationActions}
+      <dl class="detail"><dt>About</dt><dd>${parts}</dd><dt>Source</dt><dd>${{ stated: "stated by you", implied: "implied by what it is for (not confirmed)", assumed: "a limit I chose (not confirmed)" }[r.source] || r.source}, checked by ${{calculate: "analytical calculation", geometry: "geometry sweep", simulate: "dynamics simulation"}[r.method] || r.method}</dd>
       ${(x.why || []).length && sd !== "credible" ? `<dt>Not trusted further because</dt><dd><ul class="why">${x.why.map(w => `<li>${w}</li>`).join("")}</ul></dd>` : ""}
-      ${(x.validations || []).length ? `<dt>Tested</dt><dd>${x.validations.map(v => `${v.how} ${v.date}: ${fmt(v.measured)} ${v.unit}`).join("<br>")}</dd>` : ""}${ev}${before}${cases}${related}</dl>
+      ${(x.validations || []).length ? `<dt>Tested</dt><dd>${x.validations.map(v => `${v.how} ${v.date}: ${fmt(v.measured)} ${v.unit}`).join("<br>")}</dd>` : ""}${assumptions}${ev}${before}${cases}${related}</dl>
     </div>`;
   }
   function worstCases(cs, r) {
@@ -153,7 +255,7 @@
   }
   let reqFilter = null;
   // grouping: by topic, product tree, status, how it is verified, or margin; plus a text search
-  let groupBy = store.get("reqGroup", "topic"), reqQuery = "";
+  let groupBy = store.get("reqGroup", "topic"), reqQuery = "", reqStanding = "", reqMethod = "", reqOrder = [];
   const collapsed = new Set();
   const topicOf = {};
   Object.entries(V.req_topics || {}).forEach(([t, ids]) => ids.forEach(id => { topicOf[id] = t; }));
@@ -169,8 +271,8 @@
     tree: { label: "Product tree", groups: (r) => r.applies_to, order: treeOrder.map(([id]) => id),
             name: (id) => { const d = (treeOrder.find(t => t[0] === id) || [id, 0])[1]; return "\u2003".repeat(d) + (id === "P" ? "Whole machine" : `${id} · ${nodes[id]?.name || ""}`); } },
     status: { label: "Standing", groups: (r) => [STANDING[standing(r.id)][0]], order: ["FAIL", "Fails in test", "Not verified", "Pass, draft", "Pass, provisional", "Pass, credible", "Validated", "For a person"] },
-    method: { label: "How it's verified", groups: (r) => [{ measure: "Measured on the model", simulate: "Calculated", outside: "Needs a person (test, inspection)" }[r.method] || r.method],
-              order: ["Measured on the model", "Calculated", "Needs a person (test, inspection)"] },
+    method: { label: "How it's verified", groups: (r) => [{ measure: "Measured on the model", calculate: "Analytical calculation", geometry: "Geometry sweep", simulate: "Dynamics simulation", outside: "Needs a person (test, inspection)" }[r.method] || r.method],
+              order: ["Measured on the model", "Analytical calculation", "Geometry sweep", "Dynamics simulation", "Needs a person (test, inspection)"] },
     margin: { label: "Margin", groups: (r) => {
                 const s = status(r.id); if (s === "fail") return ["Failing"]; if (s === "open") return ["Not checked by model"];
                 const m = relMargin(r); return [m == null ? "Pass / fail checks (no margin)" : m < 0.1 ? "Tight: under 10 % margin" : m < 0.3 ? "10 to 30 % margin" : "Over 30 % margin"]; },
@@ -181,36 +283,48 @@
     const selected = reqs.find(r => r.id === selReq);
     document.querySelector(".requirements-panel")?.classList.toggle("showing-requirement", !!selected);
     if (selected) {
-      $("p-req").innerHTML = `<nav class="req-breadcrumb" aria-label="Requirement breadcrumb"><button type="button" id="req-back">Requirements</button><span aria-hidden="true">/</span><span aria-current="page">${selected.id}</span></nav>` + reqRow(selected);
+      const at = reqOrder.indexOf(selected.id);
+      $("p-req").innerHTML = `<nav class="req-breadcrumb panel-heading" aria-label="Requirement breadcrumb"><button type="button" id="req-back">Requirements</button><span aria-hidden="true">/</span><span aria-current="page">${selected.id}</span><div class="req-pagination"><button type="button" id="req-prev" aria-label="Previous requirement" ${at <= 0 ? "disabled" : ""}>←</button><button type="button" id="req-next" aria-label="Next requirement" ${at < 0 || at >= reqOrder.length - 1 ? "disabled" : ""}>→</button></div></nav>` + reqRow(selected);
       $("req-back").onclick = () => {
         const id = selReq;
         selectReq(null);
         $("requirements-slot").scrollTop = reqListScroll;
         $("row-" + id)?.focus({ preventScroll: true });
       };
+      $("req-prev").onclick = () => selectReq(reqOrder[at - 1], false);
+      $("req-next").onclick = () => selectReq(reqOrder[at + 1], false);
       bindRequirementRows();
       return;
     }
     let list = reqFilter ? reqs.filter(r => reqFilter.ids.includes(r.id)) : reqs;
     const q = reqQuery.trim().toLowerCase();
     if (q) list = list.filter(r => (r.id + " " + r.text + " " + (topicOf[r.id] || "") + " " + r.applies_to.join(" ")).toLowerCase().includes(q));
+    if (reqStanding) list = list.filter(r => standing(r.id) === reqStanding);
+    if (reqMethod) list = list.filter(r => r.method === reqMethod);
     const G = GROUPS[groupBy] || GROUPS.topic;
     const buckets = new Map();
     for (const r of list) for (const k of G.groups(r)) { if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(r); }
     const keys = [...G.order.filter(k => buckets.has(k)), ...[...buckets.keys()].filter(k => !G.order.includes(k))];
     const seen = new Set();
-    let html = `<div class="reqbar"><label for="req-group">Group by</label><select id="req-group">${Object.entries(GROUPS).map(([k, g]) => `<option value="${k}"${k === groupBy ? " selected" : ""}>${g.label}</option>`).join("")}</select>
-      <input id="req-q" type="search" placeholder="Search requirements" value="${reqQuery.replace(/"/g, "&quot;")}" aria-label="Search requirements">
-      <button type="button" id="req-fold">${keys.every(k => collapsed.has(groupBy + ":" + k)) ? "Expand all" : "Collapse all"}</button></div>`;
+    reqOrder = [...new Set(keys.flatMap(k => buckets.get(k).map(r => r.id)))];
+    const applied = [reqFilter?.label, reqStanding && STANDING[reqStanding][0], reqMethod, q && `“${reqQuery}”`].filter(Boolean);
+    let html = summaryChart + `<div class="req-sticky"><div class="panel-heading">Requirements <span class="eyebrow">DESIGN CHECKS</span></div><div class="reqbar"><label for="req-group">Group by</label><select id="req-group">${Object.entries(GROUPS).map(([k, g]) => `<option value="${k}"${k === groupBy ? " selected" : ""}>${g.label}</option>`).join("")}</select>
+      <input id="req-q" type="search" placeholder="Search requirements" value="${escapeReq(reqQuery)}" aria-label="Search requirements">
+      <select id="req-standing" aria-label="Filter by standing"><option value="">All standings</option>${standingKeys.map(k => `<option value="${k}" ${k === reqStanding ? 'selected' : ''}>${STANDING[k][0]}</option>`).join('')}</select>
+      <select id="req-method" aria-label="Filter by verification method"><option value="">All methods</option>${[...new Set(reqs.map(r => r.method))].map(k => `<option value="${k}" ${k === reqMethod ? 'selected' : ''}>${k}</option>`).join('')}</select>
+      <button type="button" id="req-fold">${keys.every(k => collapsed.has(groupBy + ":" + k)) ? "Expand all" : "Collapse all"}</button></div><div class="req-showing">Showing <b>${list.length} Requirements</b>${applied.length ? ` · ${escapeReq(applied.join(' · '))}<button type="button" id="req-clear">Clear filters</button>` : ''}</div></div>`;
     for (const k of keys) {
       const rs = buckets.get(k), key = groupBy + ":" + k, shut = !q && collapsed.has(key);     // a search opens every group
       const c = { pass: 0, fail: 0, open: 0 }; rs.forEach(r => c[status(r.id)]++);
       const counts = (c.fail ? `<span class="pill fail">${c.fail} fail</span>` : "") + (c.pass ? `<span class="pill pass" title="pass">${c.pass}</span>` : "") + (c.open ? `<span class="pill open" title="not checked by model">${c.open}</span>` : "");
       if (groupBy !== "none") html += `<div class="grp" data-key="${key}" tabindex="0" role="button" aria-expanded="${!shut}"><span class="tw">${shut ? "▶" : "▼"}</span><span class="gn">${G.name ? G.name(k) : k}</span><span class="gc">${counts}</span></div>`;
-      html += `<div class="grp-body"${shut && groupBy !== "none" ? " hidden" : ""}>` + rs.map(r => { const row = reqRow(r); if (seen.has(r.id)) return row.replace(` id="row-${r.id}"`, ""); seen.add(r.id); return row; }).join("") + `</div>`;
+      html += `<div class="grp-body"${shut && groupBy !== "none" ? " hidden" : ""}>` + rs.map(r => { const row = reqRow(r, true); if (seen.has(r.id)) return row.replace(` id="row-${r.id}"`, ""); seen.add(r.id); return row; }).join("") + `</div>`;
     }
     if (!keys.length) html += `<div class="empty">No requirements match.</div>`;
     $("p-req").innerHTML = html;
+    $("req-standing").onchange = e => { reqStanding = e.target.value; renderReqs(); };
+    $("req-method").onchange = e => { reqMethod = e.target.value; renderReqs(); };
+    if ($("req-clear")) $("req-clear").onclick = () => { reqStanding = reqMethod = reqQuery = ""; setFocus(null); };
     $("req-group").addEventListener("change", e => { groupBy = e.target.value; store.set("reqGroup", groupBy); renderReqs(); });
     $("req-q").addEventListener("input", e => { reqQuery = e.target.value; const pos = e.target.selectionStart; renderReqs(); const el = $("req-q"); el.focus(); el.setSelectionRange(pos, pos); });
     $("req-fold").addEventListener("click", () => { const all = keys.every(k => collapsed.has(groupBy + ":" + k)); keys.forEach(k => all ? collapsed.delete(groupBy + ":" + k) : collapsed.add(groupBy + ":" + k)); renderReqs(); });
@@ -220,16 +334,37 @@
     });
     bindRequirementRows();
   }
+  function withRequirementContext(id, action) {
+    const scroll = $("requirements-slot").scrollTop;
+    try { action(); }
+    finally {
+      selectReq(id, false, false);
+      $("requirements-slot").scrollTop = scroll;
+    }
+  }
   function bindRequirementRows() {
     $("p-req").querySelectorAll(".req").forEach(el => {
       el.addEventListener("click", (e) => {
+        const related = e.target.closest("[data-related-req]");
+        if (related) { selectReq(related.dataset.relatedReq, false); return; }
+        const iface = e.target.closest("[data-interface]");
+        if (iface) { withRequirementContext(el.dataset.req, () => {
+          Page.workspace?.stopDriver();
+          Page.workspace?.open("model-view", { main: true });
+          Page.workspace?.open("p-if");
+          selItem = null; showItem("if", iface.dataset.interface);
+          $("p-if").querySelector(`[data-item="if:${iface.dataset.interface}"]`)?.scrollIntoView({ block: "nearest" });
+          }); return;
+        }
+        const node = e.target.closest("[data-node]");
+        if (node) { withRequirementContext(el.dataset.req, () => { Page.workspace?.open("dg"); selectNode(node.dataset.node); }); return; }
         const action = e.target.closest("[data-work]");
-        if (action) { openValidation(el.dataset.req, action.dataset.work); return; }
+        if (action) { withRequirementContext(el.dataset.req, () => openValidation(el.dataset.req, action.dataset.work)); return; }
         if (e.target.closest("button, textarea, input, label, [data-confirm-id]")) return;
-        if (e.target.closest(".chip")) { selectNode(e.target.closest(".chip").dataset.node); return; }
+
         selectReq(el.dataset.req);
       });
-      el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target === el) selectReq(el.dataset.req); });
+      el.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); selectReq(el.dataset.req); } });
     });
     if (selReq) $("row-" + selReq)?.classList.add("sel");
     Page.confirm?.bind($("p-req"));
@@ -447,10 +582,10 @@
   // push an item's state to the viewer
   function sync(it) {
     if (it.inst) {
-      const st = { visible: it.vis, opacity: it.op, outline: it.hot ? css("--accent") : "none" };
+      const st = { visible: it.vis, opacity: it.op, outline: "none" };
       if (it.body) { st.position = add3(it.pos, it.off); st.rotation = it.rotd; }
       else st.position = add3(groupWorld(it.group), it.off);
-      // send only what changed: each style call costs the viewer work, and the outline most
+      // Send only changed styles to avoid rebuilding unchanged viewer state.
       const last = it.sent || {}, d = {};
       for (const k of Object.keys(st)) if (String(st[k]) !== String(last[k])) d[k] = st[k];
       if (Object.keys(d).length) { it.inst.style(d); it.sent = st; }
@@ -509,7 +644,7 @@
   });
   if (!axes.length) $("ctl").hidden = true;
 
-  // highlight: the chosen parts keep their colour and are outlined, everything else goes faint
+  // Highlight by keeping chosen parts opaque and fading the context.
   const accent = () => css("--accent");
   // a name picks that part, or every part whose name starts with it and a dot ("y_carriage" picks "y_carriage.y_plate")
   function expand(names) {
@@ -522,22 +657,43 @@
     for (const [n, it] of Object.entries(items)) { it.op = !on.size || on.has(n) ? 1 : 0.12; it.hot = on.has(n); sync(it); }
   }
 
-  // dimension lines, marks and labels: overlay shapes in world mm, drawn over the model
+  // Dimension marks and cards in world mm: visible through translucent context, occluded by solid parts.
   let annot = [];
-  const drawAnnot = () => viewer.setOverlay("annot", annot.length ? annot : null);
+  const drawAnnot = () => {
+    for (const shape of annot) if (shape.type === "label") {
+      const cg = shape.className.includes(" cg");
+      shape.className = `router-annotation-card ${document.documentElement.dataset.theme}${cg ? " cg" : ""}`;
+      shape.style.color = shape.axis == null ? css(cg ? "--fail" : "--ink") :
+        (document.documentElement.dataset.theme === "dark" ? ["#f0a49a","#9dc7a2","#a9bee9"] : ["#963f34","#36683c","#395e9d"])[shape.axis];
+    }
+    viewer.setOverlay("annot", annot.length ? annot : null);
+  };
   function clearAnnot() { annot = []; drawAnnot(); }
-  function addLabel(pos, text, cls) { annot.push({ type: "label", position: pos, text, style: { color: cls === "cg" ? css("--fail") : css("--ink"), depth: "front" } }); drawAnnot(); }
+  function addLabel(pos, text, cls) { annot.push({ type: "label", position: pos, text, className: `router-annotation-card${cls === "cg" ? " cg" : ""}`, style: { color: cls === "cg" ? css("--fail") : css("--ink"), depth: "normal" } }); drawAnnot(); }
   function addDim(a, b, text) {
     const col = accent();
-    annot.push({ type: "line", points: [a, b], arrows: "both", style: { color: col, width: 2, depth: "front" } });
-    annot.push({ type: "point", position: a, diameter: 8, style: { color: col, depth: "front" } }, { type: "point", position: b, diameter: 8, style: { color: col, depth: "front" } });
+    annot.push({ type: "line", points: [a, b], arrows: "both", style: { color: col, width: 2, depth: "normal" } });
+    annot.push({ type: "point", position: a, diameter: 8, style: { color: col, depth: "normal" } }, { type: "point", position: b, diameter: 8, style: { color: col, depth: "normal" } });
     addLabel([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], text);
   }
   function addCG(p, text) {
-    const col = css("--fail");
-    annot.push({ type: "point", position: p, diameter: 16, style: { color: col, depth: "front" } });
-    annot.push({ type: "line", points: [p, [p[0], p[1], 0]], style: { color: col, width: 1.5, dash: [8, 6], depth: "front" } });
-    addLabel([p[0], p[1], p[2] + 90], text, "cg");
+    const index = annot.filter(s => s.className === "router-cg-symbol").length;
+    const name = text.replace(/^CG,?\s*/i, "");
+    annot.push({type:"point",position:p,diameter:24,className:"router-cg-symbol",
+      style:{color:"#ffffff",depth:"normal"}});
+    annot.push({type:"label",position:p,text,className:"router-annotation-card",
+      labelOffset:[60,index ? -60 : 60],style:{color:css("--ink"),depth:"normal"}});
+    // World XYZ coordinates measured from the model origin, with offset extension lines.
+    const points=[[0,0,0],[p[0],0,0],[p[0],p[1],0],p];
+    for(let axis=0;axis<3;axis++){
+      const a=points[axis],b=points[axis+1];
+      annot.push({type:"label",position:a.map((v,i)=>(v+b[i])/2),
+        text:`${name} · ${"XYZ"[axis]} = ${Math.round(p[axis])} mm`,
+        className:"router-annotation-card",axis,
+        dimension:{a,b,offset:(index ? -1 : 1)*(48+axis*16)},
+        style:{color:css("--ink"),depth:"normal"}});
+    }
+    drawAnnot();
   }
 
   // the floor grid: V.floor {x: [lo, hi], y: [lo, hi], step, major} in mm, else fitted round the model
@@ -570,7 +726,8 @@
   }
 
   Page.on("theme", () => {
-    // Grid colours are baked into the overlay; update only when the theme changes.
+    // Refresh canvas-backed cards and the grid when their theme colours change.
+    drawAnnot();
     if (V.floor) makeFloor(V.floor); else fitViews();
   });
 
@@ -660,12 +817,13 @@
     selReq = id; selNode = null;
     setValidationContext(id);
     renderReqs();
-    $("requirements-slot").scrollTop = 0;
+    $("requirements-slot").scrollTop = id ? 0 : reqListScroll;
     if (id && loadLayout && Page.workspace) {
       const r = reqs.find(r => r.id === id);
       Page.workspace.loadRequirement(id, validationViews(id), r?.pane_layout || r?.extra?.pane_layout || V.req_layouts?.[id]);
     }
     if (id) $("row-" + id)?.focus({ preventScroll: !scroll });
+    Page.workspace?.syncUrl?.();
   }
   function validationViews(id) {
     const out = Page.comps.filter(c => c.claimsReq?.(id)).map(c => [c.pane, c.tab]);
@@ -718,6 +876,7 @@
     const x = res[id] || {}, s = status(id);
     $("note").innerHTML = `<b>${id}</b> · <span class="pill ${STANDING[standing(id)][1]}">${STANDING[standing(id)][0]}</span>` +
       (z.sweep ? ` <br><span style="color:var(--muted)">Showing the travel the check covers.</span>` : "") +
+      (z.marks?.length ? ` <br><span style="color:var(--muted)">CG coordinates: world X, Y, Z from the model origin, in mm.</span>` : "") +
       (x.case ? `<br><span style="color:var(--muted)">Worst case: ${x.case}</span>` : "");
     $("note").classList.add("show");
   }
@@ -907,6 +1066,7 @@
     renderReqs(); renderTree(); renderInterfaces(); renderDiagram(); updateFilterBar();
     applyFocusView();
     Page.emit("focus", focus);
+    Page.workspace?.syncUrl?.();
   }
   function updateFilterBar() {
     const pane = Page.workspace ? "p-req" : [...document.querySelectorAll(".pane")].find(p => !p.hidden)?.id;
@@ -979,7 +1139,7 @@
   });
   Object.defineProperty(Page, "focus", { get: () => focus });
   Object.defineProperty(Page, "validationContext", { get: () => validationContext });
-  Object.defineProperty(Page, "selReq", { get: () => selReq, set: (v) => { selReq = v; } });
+  Object.defineProperty(Page, "selReq", { get: () => selReq, set: (v) => { selReq = v; Page.workspace?.syncUrl?.(); } });
   Object.defineProperty(Page, "tab", { get: () => activeTab });
   // the components: each adds its meshes, tab, stage panel and handlers once the core is built
   for (const c of Page.comps) if (c.init) { try { c.init(Page); } catch (e) { console.error(c.id, e); } }
@@ -993,6 +1153,7 @@
   setView(Object.keys(VIEWS)[0]); applyPose();
   window.initWorkspace(Page);
   setView(Object.keys(VIEWS)[0]);
+  Page.workspace.restoreUrl();
   requestAnimationFrame(frame);
   }
 })();
