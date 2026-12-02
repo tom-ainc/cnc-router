@@ -43,3 +43,10 @@ Thumbs.db
 # Local Golf build history, worker logs, and generated project state
 /golf_out/
 /golf_project.json
+
+# Router-generated viewer assets and requirement reports
+/page/golf/models/
+/page/golf/bundle.json
+/page/viewer_data.json
+/page/systems.json
+/systems.json

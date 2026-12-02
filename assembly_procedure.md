@@ -30,7 +30,7 @@ Level the frame on its feet to 0.5 mm/m along both rails and across, with a mach
 
 Cut a plywood template to the posts' angle from the drawing. Tack each post to the rear rail on its station with the template under it and brace its top to the front rail with a timber batten. Leave them tacked only: their tops are welded to the bed in B06.
 
-- Heaviest handling: floor_frame.rear_post_0, 9.7 kg, carried by 1 (9.7 kg each)
+- Heaviest handling: floor_frame.rear_post_4, 9.7 kg, carried by 1 (9.7 kg each)
 - Tools: MIG welder, angle template, 5 timber braces
 - Temporary: timber braces from each post top to the front rail, until B06
 - Parts: floor_frame.rear_post_0, floor_frame.rear_post_1, floor_frame.rear_post_2, floor_frame.rear_post_3, floor_frame.rear_post_4
@@ -152,7 +152,7 @@ Lay the three 25 mm MDF boards on the cross members, each end on the middle of a
 
 Bolt the bottom rail on its land, screws snug. Straighten it against the straightedge (or a taut 0.3 mm wire) within 0.02 mm per metre, tightening from one end. Fit the top rail, then set it parallel to the bottom one with a dial indicator on a block run along both: 0.02 mm over the length. Shim under the rails where the lands are low.
 
-- Heaviest handling: bed.x_rail_bottom, 11.7 kg, carried by 2 (5.8 kg each)
+- Heaviest handling: bed.x_rail_top, 11.7 kg, carried by 2 (5.8 kg each)
 - 106 x M6 x 20 ISO 4762 socket head cap screw: 5 mm hex key, 10.0 N*m
 - Tools: dial indicator 0.01 mm and magnetic base, 1 m straightedge, shim stock 0.02-0.1 mm, torque wrench
 - Parts: bed.x_rail_bottom, bed.x_rail_top
@@ -161,7 +161,7 @@ Bolt the bottom rail on its land, screws snug. Straighten it against the straigh
 
 Fit the racks on their lands, teeth facing away from the rails. Butt each joint with a short piece of rack meshed across it as a gauge, then tighten; shim under a rack where the pinion's mesh needs it.
 
-- Heaviest handling: bed.rack_top.2, 2.0 kg, carried by 1 (2.0 kg each)
+- Heaviest handling: bed.rack_top.0, 2.0 kg, carried by 1 (2.0 kg each)
 - 50 x M6 x 20 ISO 4762 socket head cap screw: 5 mm hex key, 10.0 N*m
 - Tools: rack joining gauge, torque wrench
 - Parts: bed.rack_bottom.0, bed.rack_bottom.1, bed.rack_bottom.2, bed.rack_bottom.3, bed.rack_top.0, bed.rack_top.1, bed.rack_top.2, bed.rack_top.3
@@ -170,7 +170,7 @@ Fit the racks on their lands, teeth facing away from the rails. Butt each joint 
 
 Slide the four HGH25CA blocks off their dummy rails onto the X rails at the rail ends (never off the rail: the balls fall out). Set them at the gantry's station, 90 mm apart in pairs.
 
-- Heaviest handling: gantry_drives.x_block_bottom_l, 0.8 kg, carried by 1 (0.8 kg each)
+- Heaviest handling: gantry_drives.x_block_top_r, 0.8 kg, carried by 1 (0.8 kg each)
 - Tools: block dummy rails
 - Parts: gantry_drives.x_block_bottom_l, gantry_drives.x_block_bottom_r, gantry_drives.x_block_top_l, gantry_drives.x_block_top_r
 
@@ -194,7 +194,7 @@ Tack the M12 weld nut for the sheave axle inside the back flange first: it can't
 
 Weld the two Y riser bars on the +x web, parallel within 0.5 mm, and the two feet (base plate and gussets) on the back flange at each end. Flatten the risers as the lands (B05), then drill and tap M6.
 
-- Heaviest handling: gantry_frame.y_riser_0, 11.6 kg, carried by 1 (11.6 kg each)
+- Heaviest handling: gantry_frame.y_riser_1, 11.6 kg, carried by 1 (11.6 kg each)
 - Weld gantry_frame.y_riser_0 to gantry_frame.web_px: 30 mm stitches at 150 both sides, alternating
 - Weld gantry_frame.y_riser_1 to gantry_frame.web_px: 30 mm stitches at 150 both sides, alternating
 - Weld gantry_frame.foot_bottom_gusset_0 to gantry_frame.foot_bottom_base: fillet both sides
@@ -281,7 +281,7 @@ Slide the spacer block onto the foot from the side, under the column. Slide the 
 
 Bolt the two Y rails on the risers; set the first straight against the straightedge and the second parallel with a dial indicator on a block, 0.02 mm over the length.
 
-- Heaviest handling: gantry_drives.y_rail_0, 5.4 kg, carried by 1 (5.4 kg each)
+- Heaviest handling: gantry_drives.y_rail_1, 5.4 kg, carried by 1 (5.4 kg each)
 - 48 x M6 x 20 ISO 4762 socket head cap screw: 5 mm hex key, 10.0 N*m
 - Tools: dial indicator, 1 m straightedge, torque wrench
 - Parts: gantry_drives.y_rail_0, gantry_drives.y_rail_1
@@ -524,7 +524,7 @@ Lay each chain in with its end brackets; open every second link's bars so the ca
 
 Screw the two stands to the substrate at the right end, then the spine and fork plate on them; set the fork plate parallel to the spoilboard face with the spindle as the gauge (A later commissioning step teaches the pockets).
 
-- Heaviest handling: atc_rack.stand_0, 1.0 kg, carried by 1 (1.0 kg each)
+- Heaviest handling: atc_rack.stand_1, 1.0 kg, carried by 1 (1.0 kg each)
 - 7 x M5 x 16 ISO 10642 countersunk screw: 4 mm hex key, 3.6 N*m
 - 4 x M6 x 35 ISO 4762 socket head cap screw: 5 mm hex key, 6.0 N*m
 - 2 x M6 x 30 ISO 4762 socket head cap screw: 5 mm hex key, 6.0 N*m
@@ -649,7 +649,7 @@ Screw the two spoilboard boards to the substrate (screw heads 6 mm below the fac
 
 Fit collets and cutters in the six holders (in the tightening fixture), slide each into its fork, then teach each pocket position with the spindle.
 
-- Heaviest handling: atc_rack.holder_1, 1.0 kg, carried by 1 (1.0 kg each)
+- Heaviest handling: atc_rack.holder_5, 1.0 kg, carried by 1 (1.0 kg each)
 - Tools: ER32 collet spanner, holder tightening fixture
 - Parts: atc_rack.holder_0, atc_rack.holder_1, atc_rack.holder_2, atc_rack.holder_3, atc_rack.holder_4, atc_rack.holder_5
 
