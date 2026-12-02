@@ -235,11 +235,23 @@ def c_chain_loop(run_len_a, run_len_b, R, h, w):
 
 
 def item(name, part, mat, kind, note, group, qty=1):
-    return dict(name=name, part=part, mat=mat, kind=kind, note=note, group=group, qty=qty)
+    return ready(dict(name=name, part=part, mat=mat, kind=kind, note=note, group=group, qty=qty))
 
 
 # ------------------------------------------------------------------ joints: every fastener and weld, registered where the holes are drilled
-from cnc.parts import fasteners as FA
+try:
+    from cnc.parts import fasteners as FA
+    from cnc.parts.progress import ready
+except ModuleNotFoundError as error:
+    if error.name != 'cnc':
+        raise
+    # Golf resolves direct scripts from their own folder, not the repository root.
+    import importlib
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    FA = importlib.import_module('cnc.parts.fasteners')
+    ready = importlib.import_module('cnc.parts.progress').ready
 
 JOINTS = []     # dict(name, step, parts (head side first; the last takes the thread unless there is a nut), f, pts, dir, grip, hole, into)
 WELDS = []      # dict(name, step, a, b, how)
@@ -278,10 +290,11 @@ def _rail_x(g, x0, x1, y):
 
 
 def rack_profile(x0, x1, y_c, w, m, sgn, beta=19.5, pa=20.0, shift=0.0):
-    """Outline (x, y) of a rack w deep with teeth on its sgn y face: transverse pitch pi m / cos(beta), 20 deg flanks,
-    addendum m, dedendum 1.25 m, tips on the face. `shift` slides the teeth along x (to draw the helix in slices)."""
+    """Outline (x, y) of a rack w deep with teeth on its sgn y face: transverse pitch pi m / cos(beta), normal pressure angle pa,
+    addendum m, dedendum 1.25 m, tips on the face. `shift` sets the tooth phase relative to x0."""
     p = math.pi * m / math.cos(math.radians(beta))
-    tn = math.tan(math.radians(pa))
+    # Normal-to-transverse conversion: KHK Gear Technical Reference, table 4.13.
+    tn = math.tan(math.radians(pa)) / math.cos(math.radians(beta))
     tip_y = y_c + sgn * w / 2
     pl = tip_y - sgn * m
     root_y = pl - sgn * 1.25 * m
@@ -290,7 +303,8 @@ def rack_profile(x0, x1, y_c, w, m, sgn, beta=19.5, pa=20.0, shift=0.0):
     pts = [(x0, back_y), (x1, back_y), (x1, root_y)]
     k = int(math.floor((x1 - x0 - shift) / p))
     teeth = []
-    for i in range(k, -1, -1):
+    first = math.floor(-shift / p) - 1
+    for i in range(k, first - 1, -1):
         xc = x0 + shift + p / 2 + i * p
         if xc + hw_root > x1 - 0.2 or xc - hw_root < x0 + 0.2:
             continue
@@ -300,19 +314,24 @@ def rack_profile(x0, x1, y_c, w, m, sgn, beta=19.5, pa=20.0, shift=0.0):
 
 
 def _rack(g, y_c, sgn, x0=None, x1=None):
-    """m1.5 helical rack on its land: real tooth profile, the 19.5 deg helix drawn as 4 stepped slices; M6 counterbores at 125."""
+    """Continuous helical rack: one ruled solid, trimmed square, with M6 counterbores."""
     if x0 is None:
         x0, x1 = g["X_BED"]
     w, h, m = g["RACK_W"], g["RACK_H"], g["M_GEAR"]
     z0 = g["RACK_Z"][0]
-    n = 4
-    tb = math.tan(math.radians(19.5))
-    slices = []
-    for k in range(n):
-        zz = z0 + k * h / n
-        sk = Sketch.polygon(rack_profile(x0, x1, y_c, w, m, sgn, shift=1.0 + (k + 0.5) * h / n * tb)).extrude(h / n - 0.02)
-        slices.append(sk.placed_at([Location.translation(0, 0, zz + 0.01)])[0])
-    r = fuse(slices)          # the slices are 0.02 apart, so the union is cheap
+    beta = math.radians(19.5)
+    shear = h * math.tan(beta)
+    pitch = math.pi * m / math.cos(beta)
+    # Extend past both cut ends so partial teeth survive the square end cuts.
+    # The same global tooth phase is used on every 1 m segment.
+    left, right = x0 - shear - 2 * pitch, x1 + 2 * pitch
+    phase = (g["X_BED"][0] + 1.0 - left) % pitch
+    outline = rack_profile(left, right, y_c, w, m, sgn, shift=phase)
+    section = Sketch.polygon(outline)
+    sections = [section.moved(Location.translation(0, 0, z0)),
+                section.moved(Location.translation(shear, 0, z0 + h))]
+    r = Part.loft(sections, match_curves=True)
+    r = Part.intersection(r, box(x0, x1, y_c - w / 2 - 1, y_c + w / 2 + 1, z0 - 1, z0 + h + 1))
     xb0 = g["X_BED"][0]
     pts = [(xb0 + 62.5 + 125 * i + 0.05, y_c - sgn * 2.5, z0 + h) for i in range(40)]
     return drill(r, "+z", [p for p in pts if x0 < p[0] < x1], 3.3, cbore=(5.5, 6.5))
@@ -1049,3 +1068,18 @@ def ballscrew(axis, c, d, a0, a1, journal=(0.0, 0.0)):
 def c_block_env():
     """Clash envelope of an HGH25CA block (with its grease nipple), canonical frame as c_block."""
     return Part.difference(box(-51, 42, -24, 24, 5.5, 40), [box(-52, 43, -12, 12, -1, 23)])
+
+
+def main():
+    """Preview a short rack section: golf run cnc/parts/detail.py."""
+    import importlib
+    params = importlib.import_module('cnc.params')
+    bed = importlib.import_module('cnc.geometry.bed')
+    dimensions = dict(X_BED=(0, 250), RACK_W=params.RACK_W, RACK_H=params.RACK_H,
+                      M_GEAR=bed.M_GEAR, RACK_Z=(0, params.RACK_H))
+    show(_rack(dimensions, 0, 1), 'helical_rack', colour=(0.55, 0.58, 0.63))
+
+
+# Golf executes definition scripts as __golf__, leaving ordinary imports inert.
+if __name__ in ('__main__', '__golf__'):
+    main()

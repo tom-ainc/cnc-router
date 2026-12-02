@@ -39,3 +39,7 @@ Thumbs.db
 
 # Generated clearance recordings and shared part data
 /page/sims/
+
+# Local Golf build history, worker logs, and generated project state
+/golf_out/
+/golf_project.json

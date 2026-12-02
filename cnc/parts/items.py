@@ -7,29 +7,43 @@ from cnc.geometry.pose import REF
 from cnc.parts.floor import floor_items
 from cnc.design import namespace
 
-# ---- detailed parts: built here so the masses below come from them
+from cnc.parts.progress import prepare, publish, building, DEFERRED
+
+# Publish ready parts during construction; finish bodies with later drilling last.
 D.JOINTS.clear(); D.WELDS.clear()
-items = D.bed_assembly(namespace()) + D.atc_assembly(namespace()) + D.gantry_assembly(namespace(), REF[0]) + D.head_assembly(namespace(), *REF) \
-    + D.chains(namespace(), REF) + D.counterweight_assembly(namespace(), REF[0], REF[1]) + floor_items
-items += EL.cabinet(namespace()) + EL.front_estop(namespace()) + EL.popup_pins(namespace()) + EL.ducts(namespace()) + EL.world_ducts(namespace())
-items += EL.machine_side(namespace(), items)
+items = []
+_deferred = []
+
+
+def _add(label, build):
+    with building(label):
+        batch = build()
+    prepare(batch)
+    items.extend(batch)
+    publish(label, [item for item in batch if item['name'] not in DEFERRED])
+    _deferred.append((label, [item for item in batch if item['name'] in DEFERRED]))
+
+
+_add("Bed", lambda: D.bed_assembly(namespace()))
+_add("Tool rack", lambda: D.atc_assembly(namespace()))
+_add("Gantry", lambda: D.gantry_assembly(namespace(), REF[0]))
+_add("Head", lambda: D.head_assembly(namespace(), *REF))
+_add("Cable chains", lambda: D.chains(namespace(), REF))
+_add("Counterweight", lambda: D.counterweight_assembly(namespace(), REF[0], REF[1]))
+_add("Floor frame", lambda: floor_items)
+_add("Cabinet", lambda: EL.cabinet(namespace()))
+_add("Front E-stop", lambda: EL.front_estop(namespace()))
+_add("Pop-up pins", lambda: EL.popup_pins(namespace()))
+_add("Cable ducts", lambda: EL.ducts(namespace()))
+_add("World ducts", lambda: EL.world_ducts(namespace()))
+_add("Machine wiring", lambda: EL.machine_side(namespace(), items))
 ROPE_PTS = D.rope_path(namespace(), REF[0], REF[1])
-items.append(D.item("gantry_frame.rope", D.rope_part(ROPE_PTS), "steel", "bought",
-                    "5 mm 7x19 galvanised wire rope: swaged stop at the carriage anchor, swaged eye over the dead-end bolt", "x"))
-for _it in items:
-    if _it["name"].startswith("atc."):
-        _it["name"] = "atc_rack." + _it["name"][4:]
+_add("Counterweight rope", lambda: [D.item("gantry_frame.rope", D.rope_part(ROPE_PTS), "steel", "bought",
+                    "5 mm 7x19 galvanised wire rope: swaged stop at the carriage anchor, swaged eye over the dead-end bolt", "x")])
+# All later drilling (including sensor mounts) is now complete.
+for _label, _batch in _deferred:
+    publish(_label, _batch)
 print("detailed items", len(items))
-COLOURS = {"steel": (0.45, 0.48, 0.53), "6061": (0.75, 0.77, 0.8), "MDF": (0.72, 0.62, 0.45), "UHMW": (0.92, 0.92, 0.88),
-           "electrical": (0.22, 0.3, 0.42), "plastic": (0.6, 0.62, 0.6),
-           "rubber": (0.12, 0.12, 0.12), "nylon": (0.18, 0.4, 0.3), "carbide": (0.85, 0.85, 0.85)}
-for _it in items:
-    _c = (0.25, 0.27, 0.3) if _it["kind"] == "bought" and _it["mat"] == "steel" else COLOURS[_it["mat"]]
-    if _it["name"].startswith("spindle."):
-        _c = (0.55, 0.15, 0.13)
-    if _it["name"] == "sheet":
-        _c = (0.85, 0.7, 0.45)
-    _it["colour"] = _c
 # ---- masses from the detail
 DENS_ALL = dict(D.DENS, rubber=1.2, nylon=1.1, carbide=14.5, electrical=0.9, plastic=1.3)
 CHAIN_KGM = {"x": 0.9, "y": 0.7, "z": 0.7}

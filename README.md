@@ -8,8 +8,51 @@ installation or manual `PYTHONPATH` is needed.
 
 ```sh
 uv sync --locked
+uv run golf run router.py --no-preview --timeout-script 1800
 uv run python tools/serve_simulation.py
 ```
+
+Use `uv run golf` to run the design with the project's pinned nightly. Plain
+`golf` may resolve to an older global installation: `0.1.0-rc.28`, for example,
+lacks the required `golf_py.Simulation` API. Alternatively, activate `.venv`
+before using `golf run router.py`. Omit `--no-preview` to also render a preview.
+Full builds include dynamics verification and recording generation and can exceed
+Golf's default 120-second script timeout. This project's `golf_project.json` sets
+`settings.timeout-script` to 1800 seconds, so plain `golf run router.py` has
+30 minutes too. The explicit flag above also works with fresh project metadata.
+`router.py` logs each stage's start, completion, elapsed time, and any failure,
+with timestamps and flushed output.
+Router progress is mirrored to the launcher's terminal. Long stages emit a
+heartbeat every 10 seconds. Progress is not posted to Golf Live. Headless runs without a terminal still write the
+version's `output.txt`; to follow the newest running version's log:
+
+```sh
+tail -f "$(ls -td golf_out/v*_router/ | head -1)output.txt"
+```
+
+The logger flushes Golf's underlying capture file so stage messages are visible
+while the script is running, rather than only when it exits.
+For progressive geometry in Golf Live, start the project adapter in a separate terminal:
+
+```sh
+uv run python tools/live_router.py
+```
+
+Then run `uv run golf run router.py --no-preview --timeout-script 1800` in another
+terminal. The launcher uses `GOLF_LIVE_ASSETS` with a local copy of Golf's UI;
+installed Golf files are unchanged. It restarts an idle Live server and prints
+its URL. Use that URL (reload an already open page after restarting).
+
+The router streams native Golf transfers as individual parts become ready,
+starting with the floor frame. Bodies that receive later mounting holes wait
+until those modifications are complete. The viewer polls for new parts during execution, preserves manual
+camera movement, and replaces the preview with the saved version when it is ready.
+Failed builds keep their partial preview with a failure label. Text logs stay in
+the terminal and `output.txt`. Each displayed assembly gets one named Live thread while its parts stream in; selecting that thread focuses its geometry.
+Deleting `golf_out` is safe: the next router run recreates preview assets and
+geometry without starting a server. To view them, start the adapter above again;
+plain `golf live open` uses the stock UI. Deleted saved versions must be rebuilt.
+The stock `golf live` page alone does not stream `show()` geometry during a run.
 
 Open the URL printed by the server for the viewer. Simulation runs in Python/Golf;
 its regression tests use frozen legacy reference data and do not require Node.
