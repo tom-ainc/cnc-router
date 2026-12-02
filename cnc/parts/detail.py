@@ -16,19 +16,26 @@ DENS = {"steel": 7.85, "6061": 2.70, "MDF": 0.75, "UHMW": 0.94, "cast iron": 7.2
 
 # ------------------------------------------------------------------ geometry helpers
 def box(x0, x1, y0, y1, z0, z1):
-    return Part.cuboid(x1 - x0, y1 - y0, z1 - z0).placed_at([
-        Location.translation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)])[0]
+    """Pad a rectangular sketch from its lower datum plane."""
+    profile = Sketch.rectangle(x1 - x0, y1 - y0).moved(
+        Location.translation((x0 + x1) / 2, (y0 + y1) / 2, z0))
+    return profile.extrude(z1 - z0)
 
 
 def cyl(axis, c, r, a0, a1):
-    """Cylinder along `axis` through point c (its other two coordinates), from a0 to a1 along the axis."""
-    p = Part.cylinder(r, a1 - a0)
-    m = (a0 + a1) / 2
-    if axis == "z":
-        return p.placed_at([Location.translation(c[0], c[1], m)])[0]
-    if axis == "x":
-        return p.placed_at([Location.translation(m, c[1], c[2]) * Location.about(Axis.Y, 90)])[0]
-    return p.placed_at([Location.translation(c[0], m, c[2]) * Location.about(Axis.X, 90)])[0]
+    """Pad a circular end-face sketch along the requested machine axis."""
+    if axis == 'x':
+        plane = Location.translation(a0, c[1], c[2]) * Location.about(Axis.Y, 90)
+    elif axis == 'y':
+        plane = Location.translation(c[0], a0, c[2]) * Location.about(Axis.X, -90)
+    else:
+        plane = Location.translation(c[0], c[1], a0)
+    return Sketch.circle(r).moved(plane).extrude(a1 - a0)
+
+
+def turned_profile(points):
+    """Revolve a lathe section: (radius, axial height) pairs about the Z axis."""
+    return Sketch.polygon(points).revolve_about(Axis.Z, (1, 0, 0))
 
 
 def fuse(parts):
@@ -98,10 +105,18 @@ def hull2d(circles, n=48):
 
 
 def rhs(axis, x0, x1, y0, y1, z0, z1, t):
-    """Hollow rectangular section filling the box, open along `axis`, wall t."""
-    e = {"x": (x0 - 1, x1 + 1, y0 + t, y1 - t, z0 + t, z1 - t), "y": (x0 + t, x1 - t, y0 - 1, y1 + 1, z0 + t, z1 - t),
-         "z": (x0 + t, x1 - t, y0 + t, y1 - t, z0 - 1, z1 + 1)}[axis]
-    return Part.difference(box(x0, x1, y0, y1, z0, z1), [box(*e)])
+    """Extrude one hollow rectangular profile, open at both end faces."""
+    if axis == 'x':
+        width, height, length = z1-z0, y1-y0, x1-x0
+        plane = Location.translation(x0, (y0+y1)/2, (z0+z1)/2) * Location.about(Axis.Y, 90)
+    elif axis == 'y':
+        width, height, length = x1-x0, z1-z0, y1-y0
+        plane = Location.translation((x0+x1)/2, y0, (z0+z1)/2) * Location.about(Axis.X, -90)
+    else:
+        width, height, length = x1-x0, y1-y0, z1-z0
+        plane = Location.translation((x0+x1)/2, (y0+y1)/2, z0)
+    profile = Sketch.rectangle(width, height) - Sketch.rectangle(width-2*t, height-2*t)
+    return profile.moved(plane).extrude(length)
 
 
 # ------------------------------------------------------------------ bought parts, canonical frames
@@ -157,9 +172,13 @@ def c_pulley(teeth, width=15.0, bore=14.0):
     pd = teeth * 5 / math.pi
     od = pd - 1.14
     hr = pulley_hub_r(teeth, width)
-    p = fuse([cyl("z", (0, 0, 0), od / 2 + 4, 0, 1.5), cyl("z", (0, 0, 0), od / 2, 1.5, 2.5 + width),
-              cyl("z", (0, 0, 0), od / 2 + 4, 2.5 + width, 4 + width), cyl("z", (0, 0, 0), hr, 4 + width, 12 + width)])
-    p = Part.difference(p, [cyl("z", (0, 0, 0), bore / 2, -1, 20 + width)])
+    # One turned section defines the flanges, toothed blank, hub and bore.
+    p = turned_profile([
+        (bore/2, 0), (od/2 + 4, 0), (od/2 + 4, 1.5),
+        (od/2, 1.5), (od/2, 2.5 + width), (od/2 + 4, 2.5 + width),
+        (od/2 + 4, 4 + width), (hr, 4 + width), (hr, 12 + width),
+        (bore/2, 12 + width),
+    ])
     return drill(p, "+x", [(hr, 0, 8 + width)], 2.1)
 
 
@@ -196,13 +215,14 @@ def c_pinion(pcd, m, face, bore=14.0, teeth=20):
 
 def c_holder(tool_d=12.0, stick=55.0):
     """ISO30 holder with ER32 nut and cutter, nose (gauge line) at z = 0, taper up (+z), cutter down."""
-    taper = Part.cone(31.75 / 2, 17.4 / 2, 47.8).placed_at([Location.translation(0, 0, 47.8 / 2)])[0]
-    stud = cyl("z", (0, 0, 0), 6.5, 47.8, 47.8 + 18)
-    flange = Part.difference(cyl("z", (0, 0, 0), 23.0, -15.9, 0), [Part.difference(cyl("z", (0, 0, 0), 24.0, -11, -5), [cyl("z", (0, 0, 0), 20.0, -11, -5)])])
-    body = cyl("z", (0, 0, 0), 20.0, -45, -15.9)
-    nut = cyl("z", (0, 0, 0), 25.0, -65, -45)
+    holder = turned_profile([
+        (0, -65), (25, -65), (25, -45), (20, -45), (20, -15.9),
+        (23, -15.9), (23, -11), (20, -11), (20, -5), (23, -5),
+        (23, 0), (31.75/2, 0), (17.4/2, 47.8), (6.5, 47.8),
+        (6.5, 65.8), (0, 65.8),
+    ])
     tool = cyl("z", (0, 0, 0), tool_d / 2, -65 - stick, -65)
-    return fuse([taper, stud, flange, body, nut]), tool
+    return holder, tool
 
 
 def c_spindle(L=510.0, W=133.0, rear=50.0):
@@ -220,7 +240,7 @@ def c_spindle(L=510.0, W=133.0, rear=50.0):
     plug1 = cyl("x", (0, 28, L - 15), 13.0, W / 2 - 25, W / 2 - 0.5)
     plug2 = cyl("x", (0, -28, L - 15), 9.0, W / 2 - 25, W / 2 - 0.5)
     sp = fuse([body, nose, back, cowl, plug1, plug2])
-    taper = Part.cone(32.2 / 2, 18.0 / 2, 48.5).placed_at([Location.translation(0, 0, 48.5 / 2 - 0.3)])[0]
+    taper = turned_profile([(0, -0.3), (32.2/2, -0.3), (18.0/2, 48.2), (0, 48.2)])
     return Part.difference(Part.difference(sp, [taper]), [cyl("z", (0, 0, 0), 8.0, 47, 120)])
 
 

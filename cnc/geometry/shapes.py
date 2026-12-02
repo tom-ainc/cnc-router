@@ -1,5 +1,5 @@
-"""Primitive solids and the helpers the envelopes are built from."""
-from golf_py import Axis, Location, Part
+"""Sketch-based pads and circular extrusions used by the clearance envelopes."""
+from golf_py import Axis, Location, Part, Sketch
 
 
 def fuse(parts):
@@ -8,21 +8,22 @@ def fuse(parts):
 
 
 def box(x0, x1, y0, y1, z0, z1):
-    return Part.cuboid(x1 - x0, y1 - y0, z1 - z0).placed_at([
-        Location.translation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)])[0]
+    """Extrude a rectangular footprint from its lower datum plane."""
+    profile = Sketch.rectangle(x1 - x0, y1 - y0).moved(
+        Location.translation((x0 + x1) / 2, (y0 + y1) / 2, z0))
+    return profile.extrude(z1 - z0)
 
 
 def cyl_z(cx, cy, r, z0, z1):
-    c = Part.cylinder(r, z1 - z0)
-    b = c.bounding_box()
-    return c.placed_at([Location.translation(cx, cy, z0 - b.min()[2])])[0]
+    """Extrude a circular profile along +z from the lower end face."""
+    profile = Sketch.circle(r).moved(Location.translation(cx, cy, z0))
+    return profile.extrude(z1 - z0)
 
 
 def cyl_y(cx, cz, r, y0, y1):
-    """A cylinder along y."""
-    c = Part.cylinder(r, y1 - y0).placed_at([Location.about(Axis.X, -90)])[0]
-    b = c.bounding_box()
-    return c.placed_at([Location.translation(cx - (b.min()[0] + b.max()[0]) / 2, y0 - b.min()[1], cz - (b.min()[2] + b.max()[2]) / 2)])[0]
+    """Extrude a circular profile along +y from the lower end face."""
+    plane = Location.translation(cx, y0, cz) * Location.about(Axis.X, -90)
+    return Sketch.circle(r).moved(plane).extrude(y1 - y0)
 
 
 class Bounds:

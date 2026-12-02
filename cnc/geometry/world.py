@@ -49,7 +49,7 @@ for x in xs_legs:
     b = (x, back_hi[1], back_hi[2])
     L = math.dist(a, b)
     ang = math.degrees(math.atan2(b[2] - a[2], b[1] - a[1]))
-    s = Part.cuboid(58, L + 120, 58).placed_at([Location.about(Axis.X, ang)])[0]
+    s = box(-29, 29, -(L + 120) / 2, (L + 120) / 2, -29, 29).placed_at([Location.about(Axis.X, ang)])[0]
     s = s.placed_at([Location.translation(x, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2)])[0]
     s = Part.difference(s, [box(x - 100, x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1 - 0.3)])              # ends cut to fit (as the detail)
     struts.append(Part.difference(s, [world(box(X_BED[0] - 10, X_BED[1] + 10, Y_RT - 400, Y_RT + 400, BED_BACK + 0.3, BED_BACK + 500))]))

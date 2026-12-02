@@ -1,5 +1,6 @@
 """The salvaged 34E1K-120 axis motor: its STEP, the envelope the clash checks use, and where each motor sits."""
 from golf_py import Axis, Location, Part, import_step_file
+from cnc.geometry.shapes import box, cyl_z
 from cnc.params import BLK_H, BLK_Z, COL_D, XD_TOP, Y_RISER, Y_RT, ZC0, ZYP1
 
 MOTOR_STEP = import_step_file("parts/34E1K-120.STEP").fork_part(0)
@@ -9,12 +10,14 @@ MOTOR_STEP = import_step_file("parts/34E1K-120.STEP").fork_part(0)
 
 def _motor_envelope(pad=0.5):
     """Datasheet sizes plus `pad` all round, so it clears the STEP's own faces."""
-    body = Part.cuboid(85.86 + 2 * pad, 85.86 + 2 * pad, 172.4 + 2 * pad).placed_at([Location.translation(0, 0, -86.2)])[0]
-    pilot = Part.cylinder(36.5 + pad, 1.6 + pad)
-    pilot = pilot.placed_at([Location.translation(0, 0, -pilot.bounding_box().min()[2] - 0.1)])[0]
-    shaft = Part.cylinder(7.0 + pad, 35.4 + pad)
-    shaft = shaft.placed_at([Location.translation(0, 0, 1.5 - shaft.bounding_box().min()[2])])[0]
-    outlet = Part.cuboid(36.0 + 2 * pad, 101.5 + 2 * pad, 173.5 + 2 * pad).placed_at([Location.translation(-2.35, -93.2, -74.2)])[0]  # cables, from the STEP
+    half_body = 85.86 / 2 + pad
+    body = box(-half_body, half_body, -half_body, half_body, -172.4-pad, pad)
+    pilot = cyl_z(0, 0, 36.5 + pad, -0.1, 1.5 + pad)
+    shaft = cyl_z(0, 0, 7.0 + pad, 1.5, 36.9 + pad)
+    # Cable outlet footprint from the STEP, padded in all directions.
+    outlet = box(-2.35-18-pad, -2.35+18+pad,
+                 -93.2-50.75-pad, -93.2+50.75+pad,
+                 -74.2-86.75-pad, -74.2+86.75+pad)
     return Part.union([body, pilot, shaft, outlet])
 
 

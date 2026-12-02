@@ -6,7 +6,7 @@ A fastener sits at `p` (the point where its head bears, or for a set screw its o
 """
 import math
 
-from golf_py import Axis, Location, Part
+from golf_py import Axis, Location, Part, Sketch
 
 # d: (head dia, head height, hex key, tap drill radius, clearance radius, torque N*m for 8.8 into steel, spanner, nut height)
 ISO = {3: (5.5, 3.0, 2.5, 1.25, 1.7, 1.2, 5.5, 2.4), 4: (7.0, 4.0, 3.0, 1.65, 2.25, 2.9, 7.0, 3.2),
@@ -87,9 +87,9 @@ def choose_length(grip, need, depth=None, kind="SHCS", nut_h=0.0, csk=0.0):
 
 # ------------------------------------------------------------------ solids, for the checks and the viewer
 def _along(p, d, r, a0, a1):
-    """Cylinder of radius r on the line p + t d, t from a0 to a1."""
-    c = Part.cylinder(r, a1 - a0).placed_at([Location.translation(0, 0, (a0 + a1) / 2)])[0]
-    return c.placed_at([_frame(p, d)])[0]
+    """Extrude the circular fastener section on its bearing-axis datum."""
+    plane = _frame(p, d) * Location.translation(0, 0, a0)
+    return Sketch.circle(r).moved(plane).extrude(a1 - a0)
 
 
 def _frame(p, d):
