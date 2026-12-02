@@ -582,10 +582,10 @@
   // push an item's state to the viewer
   function sync(it) {
     if (it.inst) {
-      const st = { visible: it.vis, opacity: it.op, outline: it.hot ? css("--accent") : "none" };
+      const st = { visible: it.vis, opacity: it.op, outline: "none" };
       if (it.body) { st.position = add3(it.pos, it.off); st.rotation = it.rotd; }
       else st.position = add3(groupWorld(it.group), it.off);
-      // send only what changed: each style call costs the viewer work, and the outline most
+      // Send only changed styles to avoid rebuilding unchanged viewer state.
       const last = it.sent || {}, d = {};
       for (const k of Object.keys(st)) if (String(st[k]) !== String(last[k])) d[k] = st[k];
       if (Object.keys(d).length) { it.inst.style(d); it.sent = st; }
@@ -644,7 +644,7 @@
   });
   if (!axes.length) $("ctl").hidden = true;
 
-  // highlight: the chosen parts keep their colour and are outlined, everything else goes faint
+  // Highlight by keeping chosen parts opaque and fading the context.
   const accent = () => css("--accent");
   // a name picks that part, or every part whose name starts with it and a dot ("y_carriage" picks "y_carriage.y_plate")
   function expand(names) {
@@ -657,22 +657,43 @@
     for (const [n, it] of Object.entries(items)) { it.op = !on.size || on.has(n) ? 1 : 0.12; it.hot = on.has(n); sync(it); }
   }
 
-  // dimension lines, marks and labels: overlay shapes in world mm, drawn over the model
+  // Dimension marks and cards in world mm: visible through translucent context, occluded by solid parts.
   let annot = [];
-  const drawAnnot = () => viewer.setOverlay("annot", annot.length ? annot : null);
+  const drawAnnot = () => {
+    for (const shape of annot) if (shape.type === "label") {
+      const cg = shape.className.includes(" cg");
+      shape.className = `router-annotation-card ${document.documentElement.dataset.theme}${cg ? " cg" : ""}`;
+      shape.style.color = shape.axis == null ? css(cg ? "--fail" : "--ink") :
+        (document.documentElement.dataset.theme === "dark" ? ["#f0a49a","#9dc7a2","#a9bee9"] : ["#963f34","#36683c","#395e9d"])[shape.axis];
+    }
+    viewer.setOverlay("annot", annot.length ? annot : null);
+  };
   function clearAnnot() { annot = []; drawAnnot(); }
-  function addLabel(pos, text, cls) { annot.push({ type: "label", position: pos, text, style: { color: cls === "cg" ? css("--fail") : css("--ink"), depth: "front" } }); drawAnnot(); }
+  function addLabel(pos, text, cls) { annot.push({ type: "label", position: pos, text, className: `router-annotation-card${cls === "cg" ? " cg" : ""}`, style: { color: cls === "cg" ? css("--fail") : css("--ink"), depth: "normal" } }); drawAnnot(); }
   function addDim(a, b, text) {
     const col = accent();
-    annot.push({ type: "line", points: [a, b], arrows: "both", style: { color: col, width: 2, depth: "front" } });
-    annot.push({ type: "point", position: a, diameter: 8, style: { color: col, depth: "front" } }, { type: "point", position: b, diameter: 8, style: { color: col, depth: "front" } });
+    annot.push({ type: "line", points: [a, b], arrows: "both", style: { color: col, width: 2, depth: "normal" } });
+    annot.push({ type: "point", position: a, diameter: 8, style: { color: col, depth: "normal" } }, { type: "point", position: b, diameter: 8, style: { color: col, depth: "normal" } });
     addLabel([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], text);
   }
   function addCG(p, text) {
-    const col = css("--fail");
-    annot.push({ type: "point", position: p, diameter: 16, style: { color: col, depth: "front" } });
-    annot.push({ type: "line", points: [p, [p[0], p[1], 0]], style: { color: col, width: 1.5, dash: [8, 6], depth: "front" } });
-    addLabel([p[0], p[1], p[2] + 90], text, "cg");
+    const index = annot.filter(s => s.className === "router-cg-symbol").length;
+    const name = text.replace(/^CG,?\s*/i, "");
+    annot.push({type:"point",position:p,diameter:24,className:"router-cg-symbol",
+      style:{color:"#ffffff",depth:"normal"}});
+    annot.push({type:"label",position:p,text,className:"router-annotation-card",
+      labelOffset:[60,index ? -60 : 60],style:{color:css("--ink"),depth:"normal"}});
+    // World XYZ coordinates measured from the model origin, with offset extension lines.
+    const points=[[0,0,0],[p[0],0,0],[p[0],p[1],0],p];
+    for(let axis=0;axis<3;axis++){
+      const a=points[axis],b=points[axis+1];
+      annot.push({type:"label",position:a.map((v,i)=>(v+b[i])/2),
+        text:`${name} · ${"XYZ"[axis]} = ${Math.round(p[axis])} mm`,
+        className:"router-annotation-card",axis,
+        dimension:{a,b,offset:(index ? -1 : 1)*(48+axis*16)},
+        style:{color:css("--ink"),depth:"normal"}});
+    }
+    drawAnnot();
   }
 
   // the floor grid: V.floor {x: [lo, hi], y: [lo, hi], step, major} in mm, else fitted round the model
@@ -705,7 +726,8 @@
   }
 
   Page.on("theme", () => {
-    // Grid colours are baked into the overlay; update only when the theme changes.
+    // Refresh canvas-backed cards and the grid when their theme colours change.
+    drawAnnot();
     if (V.floor) makeFloor(V.floor); else fitViews();
   });
 
@@ -854,6 +876,7 @@
     const x = res[id] || {}, s = status(id);
     $("note").innerHTML = `<b>${id}</b> · <span class="pill ${STANDING[standing(id)][1]}">${STANDING[standing(id)][0]}</span>` +
       (z.sweep ? ` <br><span style="color:var(--muted)">Showing the travel the check covers.</span>` : "") +
+      (z.marks?.length ? ` <br><span style="color:var(--muted)">CG coordinates: world X, Y, Z from the model origin, in mm.</span>` : "") +
       (x.case ? `<br><span style="color:var(--muted)">Worst case: ${x.case}</span>` : "");
     $("note").classList.add("show");
   }

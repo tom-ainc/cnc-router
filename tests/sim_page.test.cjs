@@ -53,13 +53,16 @@ test('the tab lists the jobs and claims the simulation requirements', () => {
   const P = { V, $: el, status: () => 'pass', pose: {}, applyPose() {}, highlight() {}, clearAnnot() {}, viewer: {}, items: {}, setItem() {},
               cinema: {}, file: async () => null, reqChip: (id) => id, bindReqChips() {} };
   comp.init(P); comp.render();
-  for (const j of R.jobs) assert.match(el('p-sim').innerHTML, new RegExp(`value="${j.key}"`));
+  for (const j of R.jobs) assert.match(el('sim-playback-slot').innerHTML, new RegExp(`value="${j.key}"`));
   assert.ok(comp.claimsReq('R69') && comp.claimsReq('R79'));
   assert.ok(!comp.claimsReq('R1'));
   assert.ok(!comp.claimsReq('R80'), 'model checks do not open unrelated job playback');
   assert.match(el('p-sim').innerHTML, /id="sim-diag"/);
   assert.doesNotMatch(el('p-sim').innerHTML, /id="sim-motion"|id="sim-reqs"/);
-  assert.ok(el('p-sim').innerHTML.indexOf('id="sim-diag"') < el('p-sim').innerHTML.indexOf('class="sim-bar"'));
+  assert.doesNotMatch(el('p-sim').innerHTML, /sim-bar|id="sim-play"|id="sim-time"/);
+  assert.match(el('sim-playback-slot').innerHTML, /id="sim-play"/);
+  assert.match(el('sim-playback-slot').innerHTML, /id="sim-time"/);
+  assert.match(fs.readFileSync('page/index.html', 'utf8'), /id="sim-playback-slot" class="viewer-playback-footer"/);
   assert.match(fs.readFileSync('page/index.html', 'utf8'), /id="sim-motion" class="sim-motion viewer-simulation-footer"/);
   comp.focusChecks('R80');
   assert.match(el('sim-trust').innerHTML, /Drive frequencies/);
