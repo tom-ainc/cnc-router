@@ -32,6 +32,73 @@
     const evidence = document.createElement('div'); evidence.id = 'validation-evidence'; evidence.className = 'pane evidence-view';
     evidence.innerHTML = '<p class="empty">Open Evidence from a requirement to inspect its checks.</p>';
     resources.set('validation-evidence', { element: evidence });
+    const viewCatalog = buildRequirementViews(P.reqs.map(r=>({
+      id:r.id,validations:P.validationViews(r.id),result:P.res[r.id],
+      configured:r.pane_layout || r.extra?.pane_layout || P.V.req_layouts?.[r.id],
+    })), new Set(views.keys()));
+    const presetTabs = $('workspace-view-tabs');
+    for (const group of viewCatalog.groups) {
+      const tab=document.createElement('button');tab.type='button';tab.textContent=group.label;
+      tab.id=group.id;tab.dataset.viewGroup=group.id;tab.setAttribute('role','tab');
+      tab.setAttribute('aria-controls','docked-panes');
+      tab.title=group.variants.map(p=>p.entries.map(e=>views.get(e.type)||e.type).join(' + ')).join('; ');
+      tab.onclick=()=>{
+        const requirement=viewCatalog.presets.find(p=>p.id===viewCatalog.requirements.get(P.selReq));
+        selectPreset(requirement?.group===group.label?requirement.id:group.defaultId);
+      };
+      presetTabs.append(tab);
+    }
+    $('workspace-view-variant').onchange=e=>selectPreset(e.target.value,false);
+    presetTabs.onkeydown=e=>{
+      const tabs=[...presetTabs.querySelectorAll('[role=tab]')],at=tabs.indexOf(document.activeElement);
+      if(at<0)return;
+      const next={ArrowRight:(at+1)%tabs.length,ArrowLeft:(at+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+      if(next==null)return;
+      e.preventDefault();tabs.forEach((tab,i)=>tab.tabIndex=i===next?0:-1);tabs[next].focus();
+    };
+    function updateViewTabs() {
+      const signature=layoutSignature(layout.slots);
+      const selected=viewCatalog.presets.find(p=>p.signature===signature);
+      const group=viewCatalog.groups.find(g=>g.label===selected?.group);
+      for(const [i,tab] of [...presetTabs.children].entries()){
+        const on=tab.dataset.viewGroup===group?.id;
+        tab.setAttribute('aria-selected',String(on));tab.tabIndex=on||(!selected&&i===0)?0:-1;
+      }
+      const variant=$('workspace-view-variant');
+      variant.hidden=!group||group.variants.length<2;
+      if(group){
+        if(variant.dataset.group!==group.id){
+          variant.replaceChildren();
+          for(const preset of group.variants){
+            const option=document.createElement('option');option.value=preset.id;
+            option.textContent=preset.label===group.label?'Default':preset.label===group.label+' + evidence'?'With evidence':preset.label;
+            variant.append(option);
+          }
+          variant.dataset.group=group.id;
+        }
+        variant.value=selected.id;
+      }
+      $('workspace-custom').hidden=!!selected;
+      if(group)$('docked-panes').setAttribute('aria-labelledby',group.id);
+      else $('docked-panes').removeAttribute('aria-labelledby');
+    }
+    function selectPreset(id, focusTab = true) {
+      const preset=viewCatalog.presets.find(p=>p.id===id);if(!preset)return;
+      applyLayoutEntries(preset.entries);
+      const req=P.selReq,validations=req?P.validationViews(req):[];
+      const driver=preset.entries.map(e=>driverOf(e.type)).find(Boolean);
+      if(driver){
+        if(req&&validations.some(([type])=>type===driver))P.openValidation(req,driver);
+        else activate(driver);
+      }else{
+        for(const entry of preset.entries)if(req&&validations.some(([type])=>type===entry.type))P.openValidation(req,entry.type);
+        if(req&&preset.entries.some(e=>e.type==='model-view')&&!validations.some(([type])=>type==='model-view'))P.viewReq(req);
+        if(!req&&preset.entries.some(e=>e.type==='sim-trust'))P.comps.find(c=>c.id==='sim')?.focusChecks(null);
+      }
+      if(req)P.selectReq(req,false,false);
+      render();P.resize();if(focusTab)presetTabs.querySelector('[data-view-group="'+viewCatalog.groups.find(g=>g.label===preset.group)?.id+'"]')?.focus({preventScroll:true});
+    }
+
     $('tree-slot').append($('p-tree')); $('p-tree').hidden = false;
     $('requirements-slot').append($('p-req')); $('p-req').hidden = false;
     for (const [id, name] of [['theme-toggle', 'sun'], ['layout-reset', 'reset']]) $(id).innerHTML = icon(name);
@@ -197,7 +264,7 @@
       });
       updateFocus();
       if (activeDriver && !layout.slots.some(s => driverOf(s.type) === activeDriver)) { P.activateTab('p-req'); activeDriver = null; }
-      updateSelectors(); scheduleGlass(); syncUrl();
+      updateSelectors(); updateViewTabs(); scheduleGlass(); syncUrl();
     }
     function updateFocus() {
       for (const p of layout.panes) shells.get(p.id)?.element.classList.toggle('is-focused', p === layout.selected);
@@ -225,17 +292,9 @@
       const slot = open(type, { mode: 'floating' });
       slot.mode = 'floating'; render();
     }
-    function loadRequirement(id, validations, configured) {
-      const allowed = new Set(validations.map(([type]) => type));
-      allowed.add('model-view');
-      if (allowed.has('p-sim')) { allowed.add('sim-scopes'); allowed.add('sim-panels'); }
-      let entries = Array.isArray(configured) ? configured.map(e => typeof e === 'string' ? { type: e } : e)
-        .filter(e => e && allowed.has(e.type) && views.has(e.type)) : defaultRequirementLayout(validations, P.res[id]);
-      entries = entries.filter((e, i) => entries.findIndex(q => q.type === e.type) === i);
-      if (!entries.length) entries = [{ type: 'model-view' }];
-      if (entries.some(e => driverOf(e.type)) && !entries.some(e => e.type === 'model-view')) entries.unshift({ type: 'model-view' });
+    function applyLayoutEntries(entries) {
       const nextDrivers = new Set(entries.map(e => driverOf(e.type)).filter(Boolean));
-      const keepDriver = !Array.isArray(configured) && activeDriver && nextDrivers.size === 1 && nextDrivers.has(activeDriver);
+      const keepDriver = activeDriver && nextDrivers.size === 1 && nextDrivers.has(activeDriver);
       if (!keepDriver) { P.activateTab('p-req'); activeDriver = null; }
       layout.maximizedId = null;
       const previous = [...layout.panes]; layout.panes = []; layout.history = [];
@@ -250,6 +309,11 @@
       }
       if (layout.docked.length === 1) layout.docked[0].column = 0;
       layout.select(layout.panes[0]); render();
+    }
+    function loadRequirement(id, validations, configured) {
+      const preset=viewCatalog.presets.find(p=>p.id===viewCatalog.requirements.get(id));
+      const entries=preset?.entries || requirementLayoutEntries(validations,P.res[id],configured,new Set(views.keys()));
+      applyLayoutEntries(entries);
       // Apply each view's requirement focus; model-driving tools run last.
       const ordered = [...entries].sort((a, b) => Number(!!driverOf(a.type)) - Number(!!driverOf(b.type)));
       for (const entry of ordered) if (validations.some(([type]) => type === entry.type)) P.openValidation(id, entry.type);
@@ -356,7 +420,7 @@
       } finally { restoringUrl = false; }
       syncUrl();
     }
-    P.workspace = { syncUrl, restoreUrl, open, popOut, loadRequirement, stopDriver() { P.activateTab('p-req'); activeDriver = null; render(); }, activate(type) { activate(type); render(); }, layout, resources, glass, ensureMainViewer() { ensureMainViewer(); render(); }, refreshGlass: scheduleGlass };
+    P.workspace = { syncUrl, restoreUrl, open, popOut, loadRequirement, selectPreset, viewCatalog, stopDriver() { P.activateTab('p-req'); activeDriver = null; render(); }, activate(type) { activate(type); render(); }, layout, resources, glass, ensureMainViewer() { ensureMainViewer(); render(); }, refreshGlass: scheduleGlass };
     $('theme-toggle').onclick = () => { const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; P.store.set('workspace-theme', theme); applyTheme(theme); };
     $('layout-reset').onclick = () => { layout.reset(); render(); };
     window.addEventListener('popstate', restoreUrl);

@@ -1,4 +1,4 @@
-"""Local-only bridge from the JS plant block to Python Golf CCD."""
+"""Local-only bridge for trajectory samples to Python Golf CCD."""
 from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json

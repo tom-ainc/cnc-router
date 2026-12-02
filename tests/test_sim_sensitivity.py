@@ -16,11 +16,8 @@ The whole sweep (31 × 6 jobs, about 400 s of CPU) is behind ROUTER_SWEEP_FULL=1
 code path as the three rows, so the default run checks the path and the full run checks the
 values of every row.
 
-The fixture is page/sim.js's sweep at the parameters and sim.js named by its sha256s; to record it
-again (several minutes on every core):
-    python3 -c "import json,sys; sys.path.insert(0,'tools'); import capture_js_baseline as C; \
-        r=C.sweeps(str(C.ROOT/'sim_params.json')); r['params_sha256']=C.sha256(C.ROOT/'sim_params.json'); \
-        r['sim_js_sha256']=C.sha256(C.SIM_JS); json.dump(r, open('tests/fixtures/js_sensitivity.json','w'), indent=1)"
+The fixture is a frozen historical baseline from the retired JavaScript plant. Its
+source digest is retained as provenance; only the parameter digest is checked now.
 
 Tolerances (written before the first comparison, not tuned to pass): the R69-R79 tolerances of
 tests/test_sim_jobs.py (CHECKS), with the reasons given there. A variation changes parameter
@@ -59,7 +56,7 @@ def js_sweep():
     import json
     with open(FIXTURE) as f:
         js = json.load(f)
-    stale = [name for name, path in (("params_sha256", ROOT / "sim_params.json"), ("sim_js_sha256", ROOT / "page" / "sim.js"))
+    stale = [name for name, path in (("params_sha256", ROOT / "sim_params.json"),)
              if js.get(name) != _sha256(path)]
     return js, stale
 
@@ -120,8 +117,7 @@ class SweepAgainstJS(unittest.TestCase):
         cls.golf = S.sweep(which=rows, base=FULL, fail_timing="js")
 
     def test_fixture_is_current(self):
-        self.assertEqual(self.stale, [], "tests/fixtures/js_sensitivity.json was recorded for other parameters or "
-                         "another sim.js: record it again (module docstring)")
+        self.assertEqual(self.stale, [], "tests/fixtures/js_sensitivity.json was recorded for other parameters")
 
     def test_rows(self):
         js_rows = {r["i"]: r for r in self.js["rows"]}

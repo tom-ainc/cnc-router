@@ -63,19 +63,15 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
     let job = CFG.firstJob && byKey[CFG.firstJob] ? CFG.firstJob : JOBS[0] && JOBS[0].key;
     let on = false, playback = null, scopes = null, diagram = null, events = null, meas = null;
     let diagramControls = null, scopeObserver = null, leafControls = null;
-    let sourceTicket = 0, selectedLeaf = null;
+    let sourceTicket = 0, selectedLeaf = null, focusTicket = 0;
     const sourceBundle = P.file("sim-sources.json");
     let unsubscribe = null, ticket = 0, speed = 1, traces = true;
     // the magnification chosen for each exaggeration entry (by label), kept across jobs
     const magnify = {};
-    // the moving parts, by part name: cinema_js loads each once (from the recording's transfer_url) into this map,
-    // and every job's playback uses them from it; they belong to the page, which removes them when the tab closes
+    // Keep the shared geometry and last playback when another requirement takes the viewer.
+    // This cache is bounded to one playback; the viewer owns the models until page disposal.
     const parts = new Map();
-    // the kernel never reads them, so removing them needs no kernel
-    async function removeModels() {
-      const m = [...parts.values()]; parts.clear();
-      await Promise.all(m.map(md => md.remove().catch(e => console.error(e))));
-    }
+    const showParts = visible => { for (const model of parts.values()) model.style({visible}); };
     const hideOwn = (hide) => { for (const n of members) if (items[n]) setItem(n, { visible: !hide }); };
 
     // the page's own moving things (chains, rope, counterweight, motors) follow the recording through the pose
@@ -211,8 +207,11 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
       root.addEventListener('dblclick', open, { capture: true, signal: leafControls.signal });
       root.addEventListener('keydown', e => { if (e.key === 'Enter') open(e); }, { capture: true, signal: leafControls.signal });
     }
-    let loading = Promise.resolve();
+    let loading = Promise.resolve(), pendingLoad = null;
     function load(key, then) {
+      if (pendingLoad?.key === key && pendingLoad.ticket === ticket) {
+        return pendingLoad.promise.then(() => { if (playback && job === key && then) then(); });
+      }
       const my = ++ticket; job = key;
       if ($("sim-job")) $("sim-job").value = key;
       const gone = unload();
@@ -224,8 +223,8 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
         if (my !== ticket) return;
         try {
           const pb = await C.loadSystemRecording(viewer, new URL(byKey[key].file, location.href), { sharedModels: parts, traces });
-          if (my !== ticket) { await pb.dispose(); return; }
-          playback = pb;
+          if (my !== ticket) { await pb.dispose(); if (!on) showParts(false); return; }
+          playback = pb; showParts(on);
           // a factor chosen in another job carries over, up to this job's own largest factor
           for (const e of playback.exaggeration) if (magnify[e.label] > 1) playback.setExaggeration(e.label, Math.min(magnify[e.label], e.factor));
           $("sim-time").min = String(playback.startTime); $("sim-time").max = String(playback.endTime);
@@ -273,6 +272,9 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
           if (my === ticket) $("sim-note").textContent = "Could not load this job: " + e.message;
         }
       });
+      const pending = {key, ticket: my, promise: loading};
+      pendingLoad = pending;
+      loading.finally(() => { if (pendingLoad === pending) pendingLoad = null; });
       return loading;
     }
     // the recording's point traces (the tool tip's path) and magnification sliders (servo error, column deflection),
@@ -362,26 +364,29 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
     function enter() {
       if (on || !R) return;
       on = true; P.driver = "sim"; document.body.classList.add("sim-mode");
-      clearAnnot(); highlight(null); hideOwn(true);
-      if (!playback) load(job); else follow();
+      P.stopAnim(); clearAnnot(); highlight(null); hideOwn(true);
+      if (!playback) {
+        // A requirement focus in this turn chooses the actual job before loading starts.
+        queueMicrotask(() => { if (on && !playback && pendingLoad?.ticket !== ticket) load(job); });
+      } else { showParts(true); playback.traces = traces; follow(); }
       setTimeout(() => P.resize(), 0);
     }
-    // closing the tab disposes the playback (its trace overlay) and removes the shared models
+    // Suspend instead of decoding the same recording and rebuilding its geometry on return.
     function exit() {
       if (!on) return;
       on = false; P.driver = null; document.body.classList.remove("sim-mode");
-      ticket++;
-      const gone = unload();
-      loading = loading.catch(() => {}).then(() => gone).then(removeModels);
-      hideOwn(false);
+      ticket++; focusTicket++;
+      if (playback) { playback.pause(); playback.traces = false; }
+      showParts(false); hideOwn(false);
       setTimeout(P.resize, 0);
     }
     // a requirement from the simulation: open the job its worst case is in, at that moment
     function focusReq(id) {
+      const focus = ++focusTicket;
       const o = (CFG.focusReq && CFG.focusReq(id, JOBS)) || {};
       if (o.probe?.length) P.workspace?.open("sim-scopes", { mode: "docked" });
       const go = () => {
-        if (!playback) return;
+        if (!on || !playback || focus !== focusTicket || P.selReq !== id) return;
         closeLeaf();
         if (o.path !== undefined) diagram.open(o.path);
         const probes = o.probe || [...new Set(CFG.scopeBands(playback.recording, P.validationContext).flatMap(b => b.signals))].slice(0, 4);

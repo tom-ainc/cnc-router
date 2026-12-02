@@ -8,7 +8,7 @@
     parts/           the detailed parts: detail (bed, gantry, head, ...), fasteners, electrical,
                      floor, items (every part with its colour and mass)
     checks/          one module per topic of requirements, run in router.py's order
-    simulation.py    the dynamic model (page/sim.js under Node) and its parameters
+    simulation.py    the Golf dynamic model and its parameters
     assembly.py      the build procedure and its checks
     outputs/         build steps, documents (cut list, parts lists, cable list, procedure), the
                      page's data, how far each result can be trusted

@@ -658,8 +658,9 @@
   }
 
   // Dimension marks and cards in world mm: visible through translucent context, occluded by solid parts.
-  let annot = [];
+  let annot = [], annotationBatch = 0;
   const drawAnnot = () => {
+    if (annotationBatch) return;
     for (const shape of annot) if (shape.type === "label") {
       const cg = shape.className.includes(" cg");
       shape.className = `router-annotation-card ${document.documentElement.dataset.theme}${cg ? " cg" : ""}`;
@@ -863,14 +864,17 @@
   // a requirement in 3D, from any tab: its pose, its parts lit, its dimensions and marks, and a note
   function viewReq(id) {
     selItem = null; markItems();
-    clearAnnot();
-    if (!id) { highlight(null); $("note").classList.remove("show"); return; }
+    if (!id) { clearAnnot(); highlight(null); $("note").classList.remove("show"); return; }
     const r = reqs.find(q => q.id === id), z = (V.viz || {})[id] || {};
     // the check's own parts when it names them, else every part of the nodes it is about
     const parts = new Set(z.parts && z.parts.length ? z.parts : r.applies_to.flatMap(nodeParts));
     highlight(parts.size ? [...parts] : null);
-    (z.dims || []).forEach(([a, b, t]) => addDim(a, b, t));
-    (z.marks || []).forEach(([p, t]) => addCG(p, t));
+    // Replace once so Cinema can reuse the previous annotation materials and shaders.
+    annotationBatch++; annot = [];
+    try {
+      (z.dims || []).forEach(([a, b, t]) => addDim(a, b, t));
+      (z.marks || []).forEach(([p, t]) => addCG(p, t));
+    } finally { annotationBatch--; drawAnnot(); }
     setView(z.view || Object.keys(VIEWS)[0]);
     if (z.pose) animateTo(z.pose, 900, z.sweep ? () => sweep(z.sweep) : null);
     const x = res[id] || {}, s = status(id);

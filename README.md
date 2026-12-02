@@ -11,9 +11,9 @@ uv sync --locked
 uv run python tools/serve_simulation.py
 ```
 
-Open the URL printed by the server for the viewer. Node.js must also be on
-`PATH` for the JavaScript plant simulation (`page/sim.js`, kept as the parity
-reference) and its tests.
+Open the URL printed by the server for the viewer. Simulation runs in Python/Golf;
+its regression tests use frozen legacy reference data and do not require Node.
+Node is only needed for the JavaScript UI tests.
 
 The page opens with only the 3D viewer. Selecting a requirement loads its validation
 views and focuses their relevant evidence. Its layout replaces the previous workspace;
@@ -111,6 +111,9 @@ uv run python tools/check_clearances.py --write-recordings
 uv run python tools/serve_simulation.py 0 --smoke
 uv run python dev.py
 ```
+
+The server's `--smoke` check uses Python to exercise CCD session creation and
+continuation over HTTP; it does not require Node or run the legacy JavaScript plant.
 
 Clearance checks exit nonzero when geometry is obstructed, including contact at
 the initial pose. Recorded playback shows the complete commanded path through

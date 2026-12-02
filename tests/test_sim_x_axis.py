@@ -10,10 +10,7 @@ equations, and why it would not change a requirement's result.
 """
 import json
 import math
-import os
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -22,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from cnc.sim import params, planner, verify  # noqa: E402
 
-JS_REF = ROOT / "tests" / "sim_js_reference.cjs"
+from tests.legacy_reference import js
 FIXTURE = ROOT / "tests" / "fixtures" / "js_baseline.json"
 
 # ------------------------------------------------------------------ parity tolerances (written first)
@@ -73,33 +70,18 @@ def golf_available():
         return False
 
 
-def node_available():
-    try:
-        return subprocess.run(["node", "--version"], capture_output=True).returncode == 0
-    except OSError:
-        return False
 
 
-def js(mode, spec=None):
-    with tempfile.TemporaryDirectory() as d:
-        args = ["node", str(JS_REF), mode, str(ROOT / "sim_params.json")]
-        if spec is not None:
-            path = os.path.join(d, "spec.json")
-            with open(path, "w") as f:
-                json.dump(spec, f)
-            args.append(path)
-        out = subprocess.run(args, capture_output=True, text=True, cwd=ROOT, timeout=600)
-    if out.returncode:
-        raise RuntimeError(out.stderr[-2000:])
-    return json.loads(out.stdout)
-
-
-@unittest.skipUnless(node_available(), "needs node")
 class PlannerParity(unittest.TestCase):
     def test_segments_equal_js(self):
         P = params.load()
         ref = js("plan")
-        for key, job in planner.jobs(P).items():
+        jobs = planner.jobs(P)
+        self.assertTrue(ref.keys() <= jobs.keys())
+        # Jobs added after the migration have no legacy reference. The native
+        # planner consistency test below still exercises every current job.
+        for key in ref:
+            job = jobs[key]
             pl = planner.plan(P, job["prog"], P["job"]["park"])
             self.assertEqual(len(pl["segs"]), len(ref[key]["segs"]), key)
             self.assertAlmostEqual(pl["T"], ref[key]["T"], delta=1e-12)
@@ -116,7 +98,7 @@ class PlannerParity(unittest.TestCase):
             self.assertLess(verify.pieces_vs_sample(pl), 1e-12, key)
 
 
-@unittest.skipUnless(golf_available() and node_available(), "needs golf_py.system and node")
+@unittest.skipUnless(golf_available(), "needs golf_py.system")
 class JsParity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

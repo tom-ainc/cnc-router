@@ -1,5 +1,11 @@
 # Simulation migration: inventory of the JavaScript plant
 
+Current status (2026-12-02): the legacy solver and its Node runners have been
+removed. Simulation runs in `cnc/sim/`; the page plays Golf recordings. Parity
+tests retain frozen results in `tests/fixtures/`, including trace requests and
+source digests in `legacy_traces/manifest.json`. References to the old source
+and capture commands below document the historical migration.
+
 This document lists every state, signal, equation, event and assumption in `page/sim.js`, and the
 parts of `cnc/simulation.py`, `cnc/checks/dynamics.py` and `sensitivity.py` that feed it or read
 it. For each item it gives the place that item takes in the Golf system model
@@ -12,7 +18,7 @@ Port status (2026-11-28): every block of `page/sim.js` is ported to `cnc/sim/` (
 `docs/simulation-machine.md`), including `verify()` (VE-1..VE-6). The Status column below still
 gives the decision for each item (preserve, improve, defect); where the port differs from what the
 table first proposed, the row says what was built. The design gaps G-1..G-9 are all resolved
-([Design gaps](#design-gaps)). `page/sim.js` stays the reference and the model the page uses.
+([Design gaps](#design-gaps)). The original JavaScript reference has since been retired (see current status above).
 
 ## How to read the tables
 

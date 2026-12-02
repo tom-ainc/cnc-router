@@ -1,8 +1,7 @@
 """Every number docs/simulation-x-axis.md quotes for the Golf X-axis model, as JSON.
 
 Run from the project root: uv run python tools/sim_x_axis_report.py [--out F.json]
-(golf_py must have golf_py.system; PYTHONPATH may point at a local build). Needs node for the
-parity run against page/sim.js.
+(golf_py must have golf_py.system; PYTHONPATH may point at a local build). Uses frozen legacy traces for the parity run.
 """
 import argparse
 import json

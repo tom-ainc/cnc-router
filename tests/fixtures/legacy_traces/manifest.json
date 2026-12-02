@@ -1,0 +1,350 @@
+{
+  "params_sha256": "7859e8191245351a739656c2880ac8dbddaa0137ad4f71394d534b1909fde2cd",
+  "source_sha256": "89c645b18e4d3db4d0cc4c78dbd298f45189eba186ab0512d292c6b2ee644232",
+  "cases": {
+    "076753aeff22d70d3a71e8fd38e219764d35053bfc392e4435065d34f6a000ac": {
+      "mode": "plan",
+      "spec": null
+    },
+    "6b4815b66ae3695230eca5e30da6c946fa2bbf82ea209811a31d5e931f501c41": {
+      "mode": "run",
+      "spec": {
+        "job": null,
+        "custom": {
+          "label": "X parity",
+          "prog": [
+            {
+              "op": "rapid",
+              "to": [
+                1500,
+                -9.0,
+                298.0
+              ]
+            },
+            {
+              "op": "feed",
+              "to": [
+                1200,
+                -9.0,
+                298.0
+              ],
+              "f": 6
+            },
+            {
+              "op": "rapid",
+              "to": [
+                200,
+                -9.0,
+                298.0
+              ]
+            },
+            {
+              "op": "dwell",
+              "t": 0.3
+            },
+            {
+              "op": "feed",
+              "to": [
+                260,
+                -9.0,
+                298.0
+              ],
+              "f": 1
+            },
+            {
+              "op": "feed",
+              "to": [
+                230,
+                -9.0,
+                298.0
+              ],
+              "f": 2
+            },
+            {
+              "op": "rapid",
+              "to": [
+                -118.5,
+                -9.0,
+                298.0
+              ]
+            }
+          ]
+        },
+        "every": 10,
+        "T": 21.168,
+        "vars": [
+          "X.x",
+          "X.v",
+          "pw.X1.V",
+          "st.dx"
+        ],
+        "signals": [
+          "X.T_m",
+          "X.T_cmd",
+          "X.util",
+          "pw.X1.P_psu"
+        ],
+        "meter": true
+      }
+    },
+    "45cdd1c844be2cc57b3ab6108fe4d51cd61a4248cf146c443f96eb0d7485ac20": {
+      "mode": "run",
+      "spec": {
+        "job": null,
+        "custom": {
+          "label": "machine parity",
+          "prog": [
+            {
+              "op": "rapid",
+              "to": [
+                600,
+                700,
+                150
+              ]
+            },
+            {
+              "op": "feed",
+              "to": [
+                700,
+                650,
+                140
+              ],
+              "f": 3
+            },
+            {
+              "op": "rapid",
+              "to": [
+                200,
+                1100,
+                250
+              ]
+            },
+            {
+              "op": "dwell",
+              "t": 0.3
+            },
+            {
+              "op": "feed",
+              "to": [
+                200,
+                1130,
+                250
+              ],
+              "f": 1
+            },
+            {
+              "op": "feed",
+              "to": [
+                200,
+                1110,
+                250
+              ],
+              "f": 2
+            },
+            {
+              "op": "feed",
+              "to": [
+                200,
+                1110,
+                230
+              ],
+              "f": 1
+            },
+            {
+              "op": "feed",
+              "to": [
+                200,
+                1110,
+                245
+              ],
+              "f": 1
+            },
+            {
+              "op": "rapid",
+              "to": [
+                -118.5,
+                -9.0,
+                298.0
+              ]
+            }
+          ]
+        },
+        "every": 10,
+        "T": 21.949898431820298,
+        "vars": [
+          "X.x",
+          "X.v",
+          "Y.x",
+          "Y.v",
+          "Z.x",
+          "Z.v",
+          "st.dx",
+          "st.dz",
+          "pw.X1.V",
+          "pw.Y.V",
+          "pw.Z.V"
+        ],
+        "signals": [
+          "X.T_m",
+          "Y.T_m",
+          "Z.T_m",
+          "cw.T",
+          "tip.ex",
+          "tip.ey",
+          "tip.ez"
+        ],
+        "meter": true
+      }
+    },
+    "9c96f5e8665a421f94574fb0463ca293e29c2ada2b1ab62096d22b7ce86b09fb": {
+      "mode": "run",
+      "spec": {
+        "job": "pocket",
+        "every": 10,
+        "T": 92.20252495497134,
+        "vars": [
+          "sp.w"
+        ],
+        "signals": [
+          "sp.w_ref",
+          "sp.T_cmd",
+          "sp.T_max",
+          "sp.T",
+          "sp.T_load",
+          "sp.P_cut",
+          "sp.rpm",
+          "sp.P_in",
+          "ref.mrr",
+          "cut.F",
+          "cut.Fx",
+          "cut.Fy",
+          "cut.Fz",
+          "pw.I_mains",
+          "pw.P_mains",
+          "pw.X1.P_psu",
+          "pw.X2.P_psu",
+          "pw.Y.P_psu",
+          "pw.Z.P_psu"
+        ]
+      }
+    },
+    "fabe2cf84686bdbd2b956aa32b19dc445d1b7fb8e6c125fbd18de2a477b8c542": {
+      "mode": "run",
+      "spec": {
+        "job": "profile",
+        "every": 10,
+        "T": 148.7525471640474,
+        "vars": [
+          "sp.w"
+        ],
+        "signals": [
+          "sp.w_ref",
+          "sp.T_cmd",
+          "sp.T_max",
+          "sp.T",
+          "sp.T_load",
+          "sp.P_cut",
+          "sp.rpm",
+          "sp.P_in",
+          "ref.mrr",
+          "cut.F",
+          "cut.Fx",
+          "cut.Fy",
+          "cut.Fz",
+          "pw.I_mains",
+          "pw.P_mains",
+          "pw.X1.P_psu",
+          "pw.X2.P_psu",
+          "pw.Y.P_psu",
+          "pw.Z.P_psu"
+        ]
+      }
+    },
+    "89994aedfa47f9b149e5aa52861dad2c27adb928b5b6b71a3046ea49466d957b": {
+      "mode": "run",
+      "spec": {
+        "job": null,
+        "every": 10,
+        "T": 17.588459239249925,
+        "vars": [
+          "sp.w"
+        ],
+        "signals": [
+          "sp.w_ref",
+          "sp.T_cmd",
+          "sp.T_max",
+          "sp.T",
+          "sp.T_load",
+          "sp.P_cut",
+          "sp.rpm",
+          "sp.P_in",
+          "ref.mrr",
+          "cut.F",
+          "cut.Fx",
+          "cut.Fy",
+          "cut.Fz",
+          "pw.I_mains",
+          "pw.P_mains",
+          "pw.X1.P_psu",
+          "pw.X2.P_psu",
+          "pw.Y.P_psu",
+          "pw.Z.P_psu"
+        ],
+        "custom": {
+          "label": "spindle fail",
+          "prog": [
+            {
+              "op": "spindle",
+              "rpm": 18000
+            },
+            {
+              "op": "rapid",
+              "to": [
+                800,
+                300,
+                35.0
+              ]
+            },
+            {
+              "op": "dwell",
+              "t": 6.0
+            },
+            {
+              "op": "feed",
+              "to": [
+                800,
+                300,
+                19.0
+              ],
+              "f": 1.0,
+              "cut": {
+                "plunge": true
+              }
+            },
+            {
+              "op": "feed",
+              "to": [
+                1200,
+                300,
+                19.0
+              ],
+              "f": 6.0,
+              "cut": {
+                "doc": 6,
+                "woc": 12.0
+              },
+              "fail": true
+            },
+            {
+              "op": "dwell",
+              "t": 2
+            }
+          ],
+          "fail": {
+            "drop": false
+          }
+        }
+      }
+    }
+  }
+}

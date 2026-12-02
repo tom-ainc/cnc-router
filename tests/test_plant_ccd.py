@@ -8,6 +8,14 @@ def body(name, x, motion):
 
 
 class PlantCCDTests(unittest.TestCase):
+    def test_python_smoke_checks_live_http_session(self):
+        from cnc.ccd_service import serve
+        from tools.ccd_smoke import check_service
+        bodies = [body('a', 0, (1, 0, 0)), body('b', 0, (0, 0, 0))]
+        with serve(bodies, (0, 0, 0)) as url:
+            result = check_service(url + '/api/ccd', (0, 0, 0))
+        self.assertEqual(result, dict(checked_until=.001, contact_pairs=[['a', 'b']]))
+
     def test_new_sessions_share_geometry_but_not_contact_state(self):
         scene = PlantCCD([body('a', 0, (1, 0, 0)), body('b', 0, (0, 0, 0))], (0, 0, 0))
         first, second = scene.fork(), scene.fork()

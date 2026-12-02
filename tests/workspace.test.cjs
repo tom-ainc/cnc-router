@@ -199,13 +199,13 @@ test('requirement defaults avoid Evidence duplicated in the detail card', () => 
 
 
 test('switching requirements within one driver preserves playback while switching away stops it', () => {
-  const { defaultRequirementLayout } = require('../page/pane-state.js');
+  const { defaultRequirementLayout, requirementLayoutEntries } = require('../page/pane-state.js');
   const source = fs.readFileSync('page/workspace.js','utf8');
-  const start = source.indexOf('    function loadRequirement('), end = source.indexOf('    function button(',start);
+  const start = source.indexOf('    function applyLayoutEntries('), end = source.indexOf('    function button(',start);
   const activations = [], layout = new PaneLayout();
   layout.add('p-sim'); layout.add('sim-scopes');
   const context = vm.createContext({
-    layout, defaultRequirementLayout, activeDriver:'p-sim', render(){},
+    layout, defaultRequirementLayout, requirementLayoutEntries, viewCatalog:{presets:[],requirements:new Map()}, activeDriver:'p-sim', render(){},
     driverOf:type=>['p-sim','sim-scopes'].includes(type)?'p-sim':undefined,
     views:new Map(['p-sim','sim-scopes','model-view','validation-evidence'].map(type=>[type,type])),
     P:{res:{},V:{viz:{}},activateTab:type=>activations.push(type),openValidation(){},setView(){},viewReq(){}},
@@ -215,6 +215,8 @@ test('switching requirements within one driver preserves playback while switchin
   assert.deepEqual(activations,[]);
   assert.equal(context.activeDriver,'p-sim');
   assert.equal(layout.slots.length,3);
+  context.loadRequirement('R70',[['p-sim']], ['model-view','p-sim']);
+  assert.deepEqual(activations,[], 'configured panes also retain the active driver');
   context.loadRequirement('R60',[['validation-evidence']]);
   assert.deepEqual(activations,['p-req']);
   assert.equal(context.activeDriver,null);

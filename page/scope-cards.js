@@ -52,7 +52,22 @@ window.createScopeCards = function (C, playback, cards, options = {}) {
     window.addEventListener('blur', end, { signal: abort.signal });
     root.addEventListener('dblclick', e => { if (e.target.closest?.('canvas')) { e.preventDefault(); e.stopImmediatePropagation(); end(); component.fit(); } }, opts);
     card.querySelector('.scope-popout').onclick = () => options.popOut?.(name, card);
-    cleanups.push(() => { end(); abort.abort(); component.dispose(); });
+    // Follow within each card's own zoom, leaving room ahead of the cursor.
+    let wasPlaying = playback.playing;
+    const unsubscribe = playback.onChange(() => {
+      const advancing = playback.playing || wasPlaying;
+      wasPlaying = playback.playing;
+      if (!advancing || drag) return;
+      const [a, b] = component.range, span = b - a;
+      const start = playback.startTime, end = playback.endTime, t = playback.currentTime;
+      if (![a, b, start, end, t].every(Number.isFinite) || span <= 0 || span >= end - start) return;
+      let next = a;
+      if (t > b - span * .2) next = t - span * .8;
+      else if (t < a) next = t - span * .2;
+      next = Math.max(start, Math.min(end - span, next));
+      if (Math.abs(next - a) > 1e-9) component.setRange(next, next + span);
+    });
+    cleanups.push(() => { unsubscribe(); end(); abort.abort(); component.dispose(); });
   }
   return {
     components: Object.values(components), element: options.container,

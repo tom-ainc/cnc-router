@@ -173,7 +173,8 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 <main id="workspace">
   <nav class="navigator" aria-label="Assembly navigation"><div class="panel-heading">Assembly <span class="eyebrow">PRODUCT TREE</span></div><div id="tree-slot"></div><details class="workspace-tools"><summary>Project tools</summary><div id="tabs" class="tabs"></div></details></nav>
   <section class="work-area" id="work-area" aria-label="Visual workspace">
-    <div id="docked-panes" aria-label="Docked panes"></div>
+    <nav class="workspace-views" id="workspace-views" aria-label="Default workspace views"><div id="workspace-view-tabs" role="tablist" aria-label="Workspace views"></div><select id="workspace-view-variant" aria-label="View layout" hidden></select><span id="workspace-custom" hidden>Custom</span></nav>
+    <div id="docked-panes" role="tabpanel" aria-label="Docked panes"></div>
     <div id="split-edges"></div>
   </section>
   <div class="requirements-divider" aria-hidden="true"></div>

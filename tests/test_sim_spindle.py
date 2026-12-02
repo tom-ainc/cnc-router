@@ -15,10 +15,7 @@ power. The tolerances below were written before the first comparison and are not
 """
 import json
 import math
-import os
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from cnc.sim import params, planner  # noqa: E402
 
-JS_REF = ROOT / "tests" / "sim_js_reference.cjs"
+from tests.legacy_reference import js
 EVERY = 10                       # JS steps per sample: 1 ms
 SUPPLIES = ("X1", "X2", "Y", "Z")
 
@@ -100,25 +97,6 @@ def golf_available():
         return False
 
 
-def node_available():
-    try:
-        return subprocess.run(["node", "--version"], capture_output=True).returncode == 0
-    except OSError:
-        return False
-
-
-def js(mode, spec=None):
-    with tempfile.TemporaryDirectory() as d:
-        args = ["node", str(JS_REF), mode, str(ROOT / "sim_params.json")]
-        if spec is not None:
-            path = os.path.join(d, "spec.json")
-            with open(path, "w") as f:
-                json.dump(spec, f)
-            args.append(path)
-        out = subprocess.run(args, capture_output=True, text=True, cwd=ROOT, timeout=900)
-    if out.returncode:
-        raise RuntimeError(out.stderr[-2000:])
-    return json.loads(out.stdout)
 
 
 # ------------------------------------------------------------------ the model under test
@@ -269,7 +247,7 @@ def _check_series(case, result):
                                  f"golf {r['golf_at_max']}, js {r['js_at_max']}")
 
 
-@unittest.skipUnless(golf_available() and node_available(), "needs golf_py.system and node")
+@unittest.skipUnless(golf_available(), "needs golf_py.system")
 class JsParityPocket(unittest.TestCase):
     """The pocket job (spin-up, a plunge, 31 side cuts with two widths, spindle stop)."""
 
@@ -288,7 +266,7 @@ class JsParityPocket(unittest.TestCase):
         self.assertGreater(self.result["series"]["cut.Fz"]["js_peak"], 1.0)     # the plunge
 
 
-@unittest.skipUnless(golf_available() and node_available(), "needs golf_py.system and node")
+@unittest.skipUnless(golf_available(), "needs golf_py.system")
 class JsParityProfile(unittest.TestCase):
     """The profile job (three plunges, 3 × 122 chords at junction speeds, 148 s)."""
 
@@ -302,7 +280,7 @@ class JsParityProfile(unittest.TestCase):
         _check_series(self, self.result)
 
 
-@unittest.skipUnless(golf_available() and node_available(), "needs golf_py.system and node")
+@unittest.skipUnless(golf_available(), "needs golf_py.system")
 class JsParityMainsFailure(unittest.TestCase):
     """A cut during which the mains fails: the VFD torque limit falls to 0, the command freezes
     (rpm 0, no cut), the spindle coasts down on its losses, the mains current is 0."""

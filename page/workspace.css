@@ -258,3 +258,16 @@ body { overflow: hidden; }
 .requirement-confirm label { flex-basis: 100%; }
 .showing-requirement .req .req-acceptance .meta { margin: 0; }
 .confirm-subject { font-size: 12px; }
+
+
+/* Requirement-derived task layouts share the same pane resources. */
+.work-area { --view-tabs-height: 38px; }
+.workspace-views { display:flex; align-items:center; flex-shrink:0; height:var(--view-tabs-height); min-width:0; background:var(--panel); border-bottom:1px solid var(--line); }
+#workspace-view-tabs { display:flex; min-width:0; overflow-x:auto; gap:2px; padding:0 6px; height:100%; align-items:stretch; }
+#workspace-view-tabs button { border:0; border-bottom:2px solid transparent; background:transparent; color:var(--muted); padding:6px 10px; white-space:nowrap; font-size:12px; cursor:pointer; }
+#workspace-view-tabs button[aria-selected=true] { color:var(--ink); border-bottom-color:var(--accent); background:var(--accent-soft); }
+#workspace-view-tabs button:hover { color:var(--ink); background:var(--accent-soft); }
+#workspace-custom { margin-left:auto; padding:0 10px; font-size:11px; color:var(--muted); }
+#split-edges { top:var(--view-tabs-height); }
+.b-pane.is-maximized { top:var(--view-tabs-height) !important; }
+#workspace-view-variant { flex-shrink:0; max-width:155px; margin:0 6px 0 auto; font-size:11px; padding:3px 6px; }

@@ -302,7 +302,7 @@ def report(baseline=None):
 
 
 # ================================================================== the page
-_COMPONENT_ORDER = ["sim.js", "sim-page.js", "sim-ui.js", "build.js", "flex.js", "confirm.js", "stackup.js", "hazards.js",
+_COMPONENT_ORDER = ["sim-page.js", "sim-ui.js", "build.js", "flex.js", "confirm.js", "stackup.js", "hazards.js",
                     "cost.js", "tests.js"]
 
 

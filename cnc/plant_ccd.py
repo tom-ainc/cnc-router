@@ -1,7 +1,7 @@
 """Golf CCD observer for the plant's actual rigid-axis states, in mm and seconds.
 
 The detailed CAD is shared with cnc.parts.items and the page. Electrical, servo,
-flexible-drive and spindle blocks remain in sim.js. This block observes contacts;
+flexible-drive and spindle blocks run in cnc.sim. This block observes contacts;
 Golf's current API cannot accept their forces and torques as mechanical inputs.
 """
 from dataclasses import dataclass
@@ -110,7 +110,7 @@ class PlantCCD:
             # its ordered moves internally, avoiding remeshing every solver step.
             spans, span = [], []
             for start, end in segments:
-                # The JS sample carries the command used to integrate the segment
+                # The sample carries the command used to integrate the segment
                 # ending at that sample (feed-through runs before integration).
                 exempt = set(pair) == {"tool", "sheet"} and end.get("cutting")
                 if exempt:

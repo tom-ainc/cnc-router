@@ -25,6 +25,47 @@
     const visible = types.length > 1 && !showEvidence ? types.filter(type => type !== 'validation-evidence') : types;
     return (visible.length ? visible : ['model-view']).map((type, index) => ({ type, column: index % 2 }));
   }
+  function requirementLayoutEntries(validations, result, configured, available) {
+    const allowed = new Set(validations.map(([type]) => type)); allowed.add('model-view');
+    if (allowed.has('p-sim')) { allowed.add('sim-scopes'); allowed.add('sim-panels'); }
+    let entries = Array.isArray(configured) ? configured.map(e => typeof e === 'string' ? {type:e} : e)
+      .filter(e => e && allowed.has(e.type)) : defaultRequirementLayout(validations, result);
+    entries = entries.filter((e,i) => (!available || available.has(e.type)) && entries.findIndex(q=>q.type===e.type)===i);
+    if (!entries.length) entries = [{type:'model-view'}];
+    if (entries.some(e=>['p-sim','p-sweeps','p-asm'].includes(e.type)) && !entries.some(e=>e.type==='model-view'))
+      entries.unshift({type:'model-view'});
+    return entries.map((e,i)=>({type:e.type,column:entries.length===1?0:([0,1].includes(e.column)?e.column:i%2),
+      ...(e.mode==='floating'?{mode:'floating'}:{})}));
+  }
+  function layoutSignature(entries) {
+    return JSON.stringify(entries.map((e,i)=>({type:e.type,column:e.column??i%2,mode:e.mode||'docked',order:i}))
+      .sort((a,b)=>a.column-b.column||a.order-b.order).map(({order,...entry})=>entry));
+  }
+  function buildRequirementViews(definitions, available) {
+    const presets = [], bySignature = new Map(), requirements = new Map();
+    function add(entries) {
+      const signature=layoutSignature(entries);
+      if(bySignature.has(signature))return bySignature.get(signature);
+      const types=entries.map(e=>e.type),has=t=>types.includes(t);
+      let label=has('p-sim')?'Simulation':has('p-sweeps')?'Clearances':has('p-asm')?'Assembly':
+        has('sim-trust')?'Model checks':has('model-view')?'Model':has('dg')?'Interfaces':'Evidence';
+      const group=label;
+      if(has('validation-evidence')&&types.length>1)label+=' + evidence';
+      const count=presets.filter(p=>p.label===label||p.label.startsWith(label+' · ')).length;
+      if(count)label+=' · '+(count+1);
+      const preset={id:'view-'+presets.length,label,group,entries,signature};
+      presets.push(preset);bySignature.set(signature,preset);return preset;
+    }
+    add([{type:'model-view',column:0}]);
+    for(const d of definitions)requirements.set(d.id,add(requirementLayoutEntries(d.validations,d.result,d.configured,available)).id);
+    const groups = ['Model','Simulation','Clearances','Assembly','Model checks','Interfaces','Evidence']
+      .map(label=>{
+        const variants=presets.filter(p=>p.group===label);
+        return {id:'view-group-'+label.toLowerCase().replaceAll(' ','-'),label,variants,
+          defaultId:(variants.find(p=>p.label===label)||variants[0])?.id};
+      }).filter(g=>g.variants.length);
+    return {presets,requirements,groups};
+  }
   class PaneLayout {
     constructor() { this.next = 1; this.reset(); }
     reset() { this.maximizedId = null; this.panes = [{ id: 'pane-' + this.next++, type: 'model-view', key: 'main-model', mode: 'docked', column: 0 }]; this.history = [this.panes[0].id]; }
@@ -116,6 +157,6 @@
     maximize(pane) { this.maximizedId = this.maximizedId === pane.id ? null : pane.id; this.select(pane); }
     close(pane) { if (this.maximizedId === pane.id) this.maximizedId = null; this.panes = this.panes.filter(p => p !== pane); this.compact(); this.history = this.history.filter(id => id !== pane.id); if (!this.selected && this.panes.length) this.select(this.panes.at(-1)); }
   }
-  if (typeof module !== 'undefined') module.exports = { PaneLayout, defaultRequirementLayout };
-  else { root.PaneLayout = PaneLayout; root.defaultRequirementLayout = defaultRequirementLayout; }
+  if (typeof module !== 'undefined') module.exports = { PaneLayout, defaultRequirementLayout, requirementLayoutEntries, layoutSignature, buildRequirementViews };
+  else { root.PaneLayout = PaneLayout; root.defaultRequirementLayout = defaultRequirementLayout; root.requirementLayoutEntries = requirementLayoutEntries; root.layoutSignature = layoutSignature; root.buildRequirementViews = buildRequirementViews; }
 })(globalThis);

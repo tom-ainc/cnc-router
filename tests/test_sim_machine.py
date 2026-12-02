@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from cnc.sim import machine as machine_mod, params, verify_machine  # noqa: E402
-from tests.test_sim_x_axis import golf_available, js, node_available  # noqa: E402
+from tests.test_sim_x_axis import golf_available, js  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "js_baseline.json"
 
@@ -248,7 +248,7 @@ def _load_fixture():
     return json.loads(FIXTURE.read_text())
 
 
-@unittest.skipUnless(golf_available() and node_available(), "needs golf_py.system and node")
+@unittest.skipUnless(golf_available(), "needs golf_py.system")
 class JsParity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -1,11 +1,13 @@
 """Serve the router page with live Golf CCD: uv run python tools/serve_simulation.py [port]."""
 import importlib
+import argparse
 from pathlib import Path
 import sys
 import threading
-import subprocess
+import json
 
 from _golf import require_simulation
+from ccd_smoke import check_service
 
 require_simulation()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,6 +17,10 @@ from cnc.ccd_service import serve
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('port', nargs='?', type=int, default=8000)
+    parser.add_argument('--smoke', action='store_true', help='Check the CCD HTTP service and exit')
+    args = parser.parse_args()
     for stage in STAGES:
         if not stage.startswith('cnc.checks.'):
             print(f"Loading {stage}", flush=True)
@@ -22,10 +28,10 @@ def main():
         if stage == 'cnc.parts.items':
             break
     bodies, reference = design_bodies()
-    with serve(bodies, reference, int(sys.argv[1]) if len(sys.argv) > 1 else 8000) as url:
+    with serve(bodies, reference, args.port) as url:
         print(f"Router with Golf CCD: {url}", flush=True)
-        if "--smoke" in sys.argv:
-            subprocess.run(["node", "tests/plant_ccd_native.cjs", url + "/api/ccd"], check=True)
+        if args.smoke:
+            print(json.dumps(check_service(url + '/api/ccd', reference)), flush=True)
             return
         try:
             threading.Event().wait()
