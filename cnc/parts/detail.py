@@ -1077,7 +1077,10 @@ def main():
     bed = importlib.import_module('cnc.geometry.bed')
     dimensions = dict(X_BED=(0, 250), RACK_W=params.RACK_W, RACK_H=params.RACK_H,
                       M_GEAR=bed.M_GEAR, RACK_Z=(0, params.RACK_H))
-    show(_rack(dimensions, 0, 1), 'helical_rack', colour=(0.55, 0.58, 0.63))
+    from pathlib import Path
+    live_build = importlib.import_module('cnc.live_history').live_build
+    with live_build(globals(), root=Path(__file__).resolve().parents[2]):
+        show(_rack(dimensions, 0, 1), 'helical_rack', colour=(0.55, 0.58, 0.63), group='Rack')
 
 
 # Golf executes definition scripts as __golf__, leaving ordinary imports inert.

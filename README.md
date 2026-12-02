@@ -39,7 +39,8 @@ uv run python tools/live_router.py
 ```
 
 Then run `uv run golf run router.py --no-preview --timeout-script 1800` in another
-terminal. The launcher uses `GOLF_LIVE_ASSETS` with a local copy of Golf's UI;
+terminal. The viewer-only page source lives in `tools/live/` (HTML, CSS and JS),
+with no thread/chat panel. The launcher uses `GOLF_LIVE_ASSETS` to serve it;
 installed Golf files are unchanged. It restarts an idle Live server and prints
 its URL. Use that URL (reload an already open page after restarting).
 
@@ -48,11 +49,37 @@ starting with the floor frame. Bodies that receive later mounting holes wait
 until those modifications are complete. The viewer polls for new parts during execution, preserves manual
 camera movement, and replaces the preview with the saved version when it is ready.
 Failed builds keep their partial preview with a failure label. Text logs stay in
-the terminal and `output.txt`. Each displayed assembly gets one named Live thread while its parts stream in; selecting that thread focuses its geometry.
+the terminal and `output.txt`. Assembly thread events remain part of the Live protocol; the page shows the
+whole growing model, with connection status and a Fit view button.
 Deleting `golf_out` is safe: the next router run recreates preview assets and
 geometry without starting a server. To view them, start the adapter above again;
 plain `golf live open` uses the stock UI. Deleted saved versions must be rebuilt.
 The stock `golf live` page alone does not stream `show()` geometry during a run.
+
+The Build panel fills in an assembly tree and feature history during execution.
+The bottom timeline uses operation icons with status/timing tooltips, horizontal
+scrolling, previous/next buttons, and Left/Right/Home/End keyboard navigation.
+Long histories render only the visible icons. Select a part to filter its
+construction history; selecting an operation shows
+its inputs, source line and timing and isolates its resulting part. **All** restores
+the assembly. Failed operations remain visible. This is an execution history,
+not an editable rollback model; selecting an operation displays the final part.
+`router.py` and the direct rack preview already capture history. Other root-level
+Golf scripts can opt in with one context manager:
+
+```python
+from cnc.live_history import live_build
+
+with live_build(globals()):
+    plate = Sketch.rectangle(20, 10).extrude(3)
+    plate.hole([Location.translation(0, 0, 3)], radius=1)
+    show(plate, "frame.plate", group="Machine")
+```
+
+Standard Part and Sketch modelling calls are recorded automatically inside that
+scope, including calls in imported helpers. Native queries and rendering/export
+internals are excluded. Capture restores native methods when the scope exits.
+History is generated in `golf_out` alongside the streamed geometry.
 
 Open the URL printed by the server for the viewer. Simulation runs in Python/Golf;
 its regression tests use frozen legacy reference data and do not require Node.

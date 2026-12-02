@@ -14,27 +14,13 @@ def prepare_assets(package, root=ROOT):
     source = Path(package) / 'live'
     target = root / 'golf_out/live-assets'
     target.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(source, target, dirs_exist_ok=True)
-    shutil.copyfile(ROOT / 'tools/live/router-preview-client.js', target / 'router-preview-client.js')
-    script = target / 'live.js'
-    text = script.read_text()
-    marker = 'async function present(number, presentation = {}, activity, ticket, questionView) {'
-    if marker not in text:
-        raise RuntimeError('Golf Live assets changed; the router preview adapter needs updating')
-    text = text.replace(marker, marker + '\n  if (routerPreview?.beforePresent(presentation.version ?? number, presentation)) return;', 1)
-    # Defined before any async startup can try to present a saved version.
-    text = text.replace('let viewer;', 'let viewer;\nlet routerPreview;', 1)
-    text += '''\nimport { startRouterPreview } from './router-preview-client.js';
-if (viewer) routerPreview = startRouterPreview({viewer, status, viewport,
-  currentVersion: () => state?.current_version, existingModel: () => model,
-  onPreview: () => {
-    if (connection.textContent.startsWith('source: ./models/')) {
-      connection.classList.remove('error');
-      connection.textContent = 'Connected · build preview';
-    }
-  }});
-'''
-    script.write_text(text)
+    # Keep the editable page in this repository. Only Cinema's pinned runtime
+    # and its licences come from the installed Golf package.
+    for name in ('cinema.js', 'worker.js', 'golf_js.js', 'golf_js_bg.wasm', 'golf_js_wasm.js',
+                 'LICENSE-golf-APACHE.txt', 'LICENSE-golf-MIT.txt', 'LICENSE-three.txt'):
+        shutil.copyfile(source / name, target / name)
+    for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js'):
+        shutil.copyfile(ROOT / 'tools/live' / name, target / name)
     return target
 
 

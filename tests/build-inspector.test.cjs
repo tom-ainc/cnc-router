@@ -1,0 +1,23 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+(async () => {
+  const icons = 'data:text/javascript;base64,' + Buffer.from(fs.readFileSync('tools/live/operation-icons.js', 'utf8')).toString('base64');
+  const {operationKind, operationIcon} = await import(icons);
+  assert.equal(operationKind('Sketch.extrude'), 'extrude');
+  assert.equal(operationKind('Part.counter_bore_hole'), 'hole');
+  assert.equal(operationKind('Part.fillet'), 'fillet');
+  assert.equal(operationKind('Part.fork'), 'copy');
+  assert.equal(operationKind('Part.difference'), 'cut');
+  assert.match(operationIcon('Part.hole'), /<svg/);
+  const source = fs.readFileSync('tools/live/build-inspector.js', 'utf8').replace('./operation-icons.js', icons);
+  const {ancestors, assemblyTree} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  const features = [{id:1,parents:[]},{id:2,parents:[1]},{id:3,parents:[1]},{id:4,parents:[2,3]}];
+  assert.deepEqual([...ancestors(features, 4)].sort(), [1,2,3,4]);
+  assert.deepEqual([...ancestors(features, 3)].sort(), [1,3]);
+  assert.equal(ancestors(features, null).size, 0);
+  assert.equal(ancestors([{id:1,parents:[2]},{id:2,parents:[1]}],1).size,2);
+  const tree = assemblyTree([{name:'frame.left',assembly:'Machine'}, {name:'frame.right',assembly:'Machine'}, {name:'spindle',assembly:'Head'}]);
+  assert.equal(tree.groups.get('Machine').groups.get('frame').parts.length,2);
+  assert.equal(tree.groups.get('Head').parts[0].name,'spindle');
+  console.log('PASS: feature ancestry, branches, cycles and assembly hierarchy');
+})();

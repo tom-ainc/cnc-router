@@ -16,11 +16,13 @@ from time import perf_counter
 from threading import Event, Thread
 from cnc.progress import ProgressOutput
 from cnc.live_preview import LivePreview
+from cnc.live_history import BuildHistory
 from pathlib import Path
 
 _started = perf_counter()
 _progress = ProgressOutput()
 _preview = LivePreview(Path(__file__).resolve().parent)
+_history = BuildHistory(_preview).start()
 
 
 def _log(message):
@@ -46,6 +48,7 @@ def _stage(name):
         finished.set()
         pulse.join()
         _log(f"FAILED {name} after {perf_counter() - started:.1f}s: {type(error).__name__}: {error}")
+        _history.finish(error)
         _preview.finish(f"failed: {name}")
         _progress.close()
         raise
@@ -152,6 +155,7 @@ with _stage("cnc.outputs.trust"):
 
 with _stage("Requirements report"):
     report(baseline="systems_baseline.json")
+_history.finish()
 _preview.finish("script complete; finalizing Golf version")
 _log("Router build complete")
 _progress.close()

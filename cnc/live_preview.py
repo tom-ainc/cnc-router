@@ -5,12 +5,14 @@ from pathlib import Path
 import uuid
 import subprocess
 import sys
+from contextlib import nullcontext
 
 
 class LivePreview:
     def __init__(self, root, *, enabled=True):
         self.root = Path(root).resolve()
         self.assemblies = []
+        self.history = None
         self.folder = Path(root) / 'golf_out/live-assets/router-preview'
         self.enabled = enabled
         if enabled and not (self.folder.parent / 'router-preview-client.js').exists():
@@ -74,7 +76,11 @@ class LivePreview:
             self.chunks.append(name)
             self.count += len(batch)
 
-        export(parts)
+        if self.history:
+            for name, part, _ in parts:
+                self.history.bind(label, name, part)
+        with self.history.suspended() if self.history else nullcontext():
+            export(parts)
         names = [name for name, _, _ in parts]
         assembly = next((a for a in self.assemblies if a['label'] == label), None)
         first = assembly is None

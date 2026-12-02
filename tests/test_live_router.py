@@ -4,10 +4,27 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools.live_router import wait_until_stopped
+from tools.live_router import ROOT, prepare_assets, wait_until_stopped
 
 
 class LiveRouterTests(unittest.TestCase):
+    def test_assets_use_repository_page_and_only_installed_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / 'package'
+            source = package / 'live'
+            source.mkdir(parents=True)
+            runtime = ('cinema.js', 'worker.js', 'golf_js.js', 'golf_js_bg.wasm', 'golf_js_wasm.js',
+                       'LICENSE-golf-APACHE.txt', 'LICENSE-golf-MIT.txt', 'LICENSE-three.txt')
+            for name in runtime:
+                (source / name).write_text('runtime fixture')
+            (source / 'live.js').write_text('unwanted stock conversation UI')
+            target = prepare_assets(package, root)
+            for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js'):
+                self.assertEqual((target / name).read_bytes(), (ROOT / 'tools/live' / name).read_bytes())
+            self.assertNotIn('conversation-stack', (target / 'live.html').read_text())
+            self.assertEqual((target / 'cinema.js').read_text(), 'runtime fixture')
+
     def test_stale_status_file_does_not_block_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

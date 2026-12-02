@@ -23,6 +23,7 @@ export function startRouterPreview({ viewer, status, viewport, currentVersion, e
   }
   const controller = {
     get active() { return active; },
+    get models() { return models.map(entry => entry.model); },
     beforePresent(number, presentation = {}) {
       selected = presentation.parts || [];
       pendingFit = true;
