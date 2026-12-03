@@ -8,8 +8,11 @@ def describe_parts(parts):
     result = []
     for part in parts:
         faces, planes = {}, []
+        low, high = [float("inf")]*3, [float("-inf")]*3
         for face in part.faces():
             box = face.bounding_box(part)
+            low = [min(a,b) for a,b in zip(low,box.min())]
+            high = [max(a,b) for a,b in zip(high,box.max())]
             values = [face.area(part), *face.centre(part), *box.min(), *box.max()]
             signature = [str(face.kind(part)), *[round(v, 6) for v in values]]
             faces[face.id()] = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:24]
@@ -22,5 +25,5 @@ def describe_parts(parts):
                                                [max(p[i] for p in corners) for i in range(2)]]))
                 except Exception:
                     pass  # Non-planar sheets are not sketch planes.
-        result.append(dict(faces=faces, planes=planes))
+        result.append(dict(faces=faces, planes=planes, bounds=dict(min=low,max=high) if faces else None))
     return result

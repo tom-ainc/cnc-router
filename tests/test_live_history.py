@@ -48,6 +48,9 @@ class LiveHistoryTests(unittest.TestCase):
         self.assertAlmostEqual(plane['x'][0], 0)
         self.assertAlmostEqual(plane['y'][0], 0)
         self.assertTrue(data['faces'])
+        box = sketch.face().bounding_box()
+        self.assertEqual(data['bounds']['min'], list(box.min()))
+        self.assertEqual(data['bounds']['max'], list(box.max()))
 
     def test_preview_export_failure_does_not_abort_the_design(self):
         with tempfile.TemporaryDirectory() as directory:

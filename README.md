@@ -79,17 +79,48 @@ helpers pass these options through. Regenerate the router to capture the simpler
 history; existing saved histories are unchanged.
 
 The Build panel fills in an assembly tree and feature history during execution.
-The bottom timeline uses operation icons with status/timing tooltips, horizontal
-scrolling, previous/next buttons, and Left/Right/Home/End keyboard navigation.
-Long histories render only the visible icons. Select a part to filter its
-construction history; selecting an operation shows
-the geometry at that step in the viewer. **Changes** keeps previous faces grey,
-highlights additions in green and cut faces in orange, and ghosts removed or
-moved faces. Sketches are lines on a faint grid aligned to their modelling plane.
-**Inputs** shows the geometry used by that operation.
-**All** restores the assembly. Failed operations remain visible. This is an
-execution history, not an editable rollback model. Rebuild older scripts to
-capture these geometry snapshots; older histories retain final-part selection.
+Its interaction model follows Solidcraft's Browser and History: selection,
+visibility, history scope, and the build marker are separate. Click a part or
+assembly to highlight it and scope its history; the last operation scrolls into
+view without changing geometry or moving the camera. The Router root covers the
+whole design. Breadcrumbs above the timeline move out to parent scopes and back
+in. Ctrl/Command-click toggles selections and Shift-click selects a range.
+
+Eye controls (or V on a tree row) hide/show the selected rows; isolate restores
+the prior visibility when toggled off. Visibility persists across refreshes.
+Disconnected exported bodies, including every cable-chain link, share their
+logical part's controls and show a body count. Selection never isolates geometry.
+
+Click an operation to select it independently of the draggable history marker.
+First/back/play/forward/last move the marker through the displayed history;
+operations after it are faded. The current geometry stays visible while the next snapshot loads, then the
+complete frame replaces it. Operation framing starts from the result without
+waiting for comparison inputs; revisits reuse cached framing. Playback waits for
+each snapshot and pauses for
+half a second before advancing. Transport follows the current scope while keeping
+the global operation order; **All components → End** restores the completed assembly. The draggable marker and transport controls move through operations.
+Double-click an operation to isolate and frame its geometry and open a movable
+CAD-style parameter window. Sketches face the camera on their construction plane, with the ground grid hidden.
+The window shows recorded dimensions, input geometry, placements, and grouped
+sketch construction fields. These values are read-only; incomplete older records
+are shown as recorded. **Done**, Close, or Escape restores the prior history and
+manual visibility and the camera position from before inspection, without changing
+the history marker. Framing, Fit, and returning to the saved camera use a smooth
+transition; switching between inspected operations moves directly to the next
+operation and keeps the original return view. Dragging or scrolling interrupts
+the transition. The ground grid returns to its
+previous visibility.
+The floating operation inspector shows the recorded operation comparison:
+previous faces grey, additions green, cuts orange, and removed/moved faces ghosted.
+Sketches use lines on a faint grid in their final modelling plane. Construction
+and placement steps of a sketch are grouped into one entry. Long timelines
+render only visible icons and support Left/Right/Home/End keyboard navigation.
+
+The ground grid and camera framing stay stable throughout history navigation;
+Fit is explicit. View-cube Home performs one smooth isometric fit of all
+currently visible geometry, respecting hidden parts and operation isolation. This is read-only execution history, not an editable rollback
+model: editing, suppression and reordering require changes to the Golf script.
+Older histories without snapshots need a rebuild for history playback.
 `router.py` and the direct rack preview already capture history. Other root-level
 Golf scripts can opt in with one context manager:
 
@@ -106,6 +137,15 @@ Standard Part and Sketch modelling calls are recorded automatically inside that
 scope, including calls in imported helpers. Native queries and rendering/export
 internals are excluded. Capture restores native methods when the scope exits.
 History is generated in `golf_out` alongside the streamed geometry.
+
+The Live sidebar has one tab per executed Python file. `router.py` is Home and
+shows the latest complete assembly, including component replacements. Other
+scripts sit in a collapsible list beneath it. A new `golf run` selects its tab,
+shows a spinner and build phase, and streams geometry and feature history there.
+Component tabs show the regenerated parts; each tab keeps its own model/history
+snapshot and camera. The selected script is stored in the URL fragment so it
+survives refresh. Failed runs remain visible with a failure indicator and retain
+the last successful model for that script.
 
 The rope definition is directly runnable: `golf run cnc/parts/rope.py` rebuilds
 the swept rope and replaces `gantry_frame.rope` in the latest saved router

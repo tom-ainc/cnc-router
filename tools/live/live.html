@@ -11,12 +11,10 @@
 <body>
   <div id="workspace">
     <aside id="build-inspector" aria-label="Assembly and feature history">
+      <nav id="script-tabs" aria-label="Python scripts"></nav>
       <header><strong>Build</strong><span id="build-summary" role="status">Waiting for a build</span></header>
       <input id="build-search" type="search" placeholder="Find parts or operations" aria-label="Find parts or operations">
       <section class="assembly-section"><h2>Assembly tree</h2><div id="assembly-tree"></div></section>
-      <section class="history-section"><div class="section-heading"><h2 id="history-heading">Feature history</h2><button id="history-all" type="button">All</button></div>
-        <div id="feature-info"></div>
-      </section>
     </aside>
     <main id="viewport" aria-label="Live 3D model">
       <div id="viewer-toolbar">
@@ -27,10 +25,14 @@
       </div>
     </main>
   </div>
+  <nav id="history-path" aria-label="History scope"></nav>
   <footer id="feature-timeline" aria-label="Feature history timeline">
     <div class="timeline-navigation" role="group" aria-label="Navigate features">
+      <button id="feature-first" type="button" title="History start" aria-label="History start">|‹</button>
       <button id="feature-previous" type="button" title="Select previous operation" aria-label="Previous operation" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
+      <button id="feature-play" type="button" title="Play history" aria-label="Play history">▶</button>
       <button id="feature-next" type="button" title="Select next operation" aria-label="Next operation" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button>
+      <button id="feature-last" type="button" title="History end" aria-label="History end">›|</button>
     </div>
     <div id="feature-list" role="toolbar" aria-label="Modelling operations" aria-orientation="horizontal" tabindex="0"></div>
     <span id="timeline-empty">Operations appear here as the model builds</span>

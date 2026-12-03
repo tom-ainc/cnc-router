@@ -41,3 +41,10 @@ export function operationKind(operation) {
 export function operationIcon(operation) {
   return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${paths[operationKind(operation)]}</svg>`;
 }
+
+export function operationLabel(feature) {
+  if(feature.operation==='Sketch.profile')return 'Sketch';
+  const mode=feature.parameters?.operation;
+  if(feature.operation==='Sketch.extrude' && ['join','cut'].includes(mode))return `Extrude · ${mode==='cut'?'Cut':'Join'}`;
+  return feature.operation;
+}

@@ -19,9 +19,56 @@ def prepare_assets(package, root=ROOT):
     for name in ('cinema.js', 'worker.js', 'golf_js.js', 'golf_js_bg.wasm', 'golf_js_wasm.js',
                  'LICENSE-golf-APACHE.txt', 'LICENSE-golf-MIT.txt', 'LICENSE-three.txt'):
         shutil.copyfile(source / name, target / name)
-    for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js', 'feature-preview.js'):
+    for name in ('live.html', 'live.css', 'live.js', 'script-tabs.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js', 'feature-preview.js', 'assembly-tree.js', 'history-state.js', 'operation-panel.js', 'camera-motion.js'):
         shutil.copyfile(ROOT / 'tools/live' / name, target / name)
+    seed_script_runs(root, target / 'router-preview')
     return target
+
+
+def seed_script_runs(root, folder):
+    """Make existing successful Golf versions available as script tabs."""
+    project = root / 'golf_project.json'
+    if not project.exists():
+        return
+    catalog = folder / 'runs.js'
+    folder.mkdir(parents=True, exist_ok=True)
+    runs = {r['script']: r for r in json.loads(catalog.read_text()).get('runs', [])} if catalog.exists() else {}
+    manifest = root / 'golf_out/assembly-updates.json'
+    updates = json.loads(manifest.read_text()) if manifest.exists() else []
+    for v in json.loads(project.read_text()).get('versions', []):
+        if v['status'] != 'ok':
+            continue
+        script = Path(v.get('script_in_project') or v.get('script', ''))
+        if script.is_absolute():
+            script = script.relative_to(root) if script.is_relative_to(root) else Path(script.name)
+        script = str(script)
+        existing = runs.get(script, {})
+        if not script.endswith('.py') or (existing.get('version') or 0) > v['number'] or ((existing.get('version') or 0) == v['number'] and not existing.get('run', '').startswith('saved-')):
+            continue
+        model = root / 'golf_out' / v['folder']
+        if not (model / 'meta.json').exists():
+            continue
+        result = json.loads((model / 'meta.json').read_text()).get('reply', {}).get('ok', {})
+        components = sorted(result.get('changes', {}).get('parts', {})) if v['number'] in updates else None
+        archive = folder / f"history-v{v['number']}.json"
+        history = f"history-v{v['number']}.js" if archive.exists() else None
+        if history:
+            shutil.copyfile(archive, folder / history)
+            snapshot = json.loads(archive.read_text())
+            if v['number'] in updates and not components:
+                features = {f['id']: f for f in snapshot['features']}
+                def belongs(head, seen=None):
+                    seen = set() if seen is None else seen
+                    if head is None or head in seen or head not in features:
+                        return False
+                    seen.add(head)
+                    feature = features[head]
+                    return feature.get('source', {}).get('file') == script or any(belongs(p, seen) for p in feature['parents'])
+                components = [p['name'] for p in snapshot['parts'] if belongs(p.get('feature'))]
+        runs[script] = dict(script=script, version=v['number'], run=f"saved-{v['number']}", status='complete',
+                            assembly_update=script == 'router.py' or v['number'] in updates, components=components,
+                            history=history)
+    catalog.write_text(json.dumps(dict(runs=list(runs.values()))))
 
 
 
