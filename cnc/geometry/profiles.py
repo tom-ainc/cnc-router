@@ -4,8 +4,18 @@ Profile coordinates are (y,z) along X, (x,z) along Y, and (x,y) along Z.
 Keep openings in the section; use separate machining features for other depths
 or directions. Helpers return sketches until the explicit extrusion/revolve.
 """
+
+# Golf resolves direct scripts from their folder; the definitions use the repo root.
+if __name__ in ('__main__', '__golf__'):
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = _Path(__file__).resolve().parents[2]
+    _sys.path.insert(0, str(_root))
+    _os.chdir(_root)
 from golf_py import Axis, Location, Part, Sketch
-from cnc.live_history import feature_operation
+import importlib as _importlib
+feature_operation = _importlib.import_module('cnc.live_history').feature_operation
 
 
 def rectangle(u0, u1, v0, v1):
@@ -56,3 +66,14 @@ def turned(points, axis='z', centre=(0,0,0)):
     part = Sketch.polygon(points).revolve_about(Axis.Z, (1,0,0))
     rotation = {'x': Location.about(Axis.Y,90), 'y': Location.about(Axis.X,-90), 'z':Location.translation(0,0,0)}[axis]
     return part.placed_at([Location.translation(*centre)*rotation])[0]
+
+def main():
+    """Build and show this file's geometry: golf run cnc/geometry/profiles.py."""
+    import importlib
+    def emit(part, name, **kwargs):
+        show(part, name, **kwargs)
+    importlib.import_module('cnc.part_run').run(globals(), emit)
+
+
+if __name__ in ('__main__', '__golf__'):
+    main()

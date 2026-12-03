@@ -33,15 +33,19 @@ def owner(name, names):
 
 
 @contextmanager
-def update_components(scope, names, *, root):
+def update_components(scope, names=None, *, root, complete_assembly=False):
     """Re-show saved geometry except named replacements, recording only new work.
 
     Call show() for every declared replacement inside this context, in world
-    coordinates. The resulting Golf version remains a complete assembly.
+    coordinates. With names=None, show() discovers replacements as they build;
+    unchanged saved parts are carried forward after the new parts are shown.
+    The resulting Golf version remains a complete assembly when a saved base exists.
+    complete_assembly marks a full geometry build as a base even on the first run.
     """
     from golf_py import import_transfer
     root = Path(root)
-    names = set(names)
+    dynamic = names is None
+    names = set(names or [])
     version = assembly_version(root)
     previous_history = None
     retained = []
@@ -71,7 +75,7 @@ def update_components(scope, names, *, root):
                     suffix += 1
                 name = f'{name}_{suffix}'
             used.add(name)
-            retained.append((name, part, colour, info.get('group') or logical.split('.')[0]))
+            retained.append((name, part, colour, info.get('group') or logical.split('.')[0], logical))
         archive = root / 'golf_out/live-assets/router-preview' / f"history-v{version['number']}.json"
         if archive.exists():
             previous_history = json.loads(archive.read_text())
@@ -81,19 +85,29 @@ def update_components(scope, names, *, root):
                                                         for p in definitions.values()])
 
     original_show = scope['show']
-    with live_build(scope, root=root, previous_history=previous_history, components=sorted(names), assembly_update=bool(version)) as history:
-        batches = {}
-        with history.suspended():
-            for name, part, colour, group in retained:
-                original_show(part, name, colour=colour, group=group)
-                batches.setdefault(group, []).append((name, part, colour))
-            for group, batch in batches.items():
-                history.preview.publish(group, batch, bind_history=False, announce=False)
+    with live_build(scope, root=root, previous_history=previous_history, components=sorted(names), assembly_update=bool(version) or complete_assembly) as history:
+        def carry_forward(excluded):
+            batches = {}
+            with history.suspended():
+                for name, part, colour, group, logical in retained:
+                    if logical in excluded:
+                        continue
+                    original_show(part, name, colour=colour, group=group)
+                    batches.setdefault(group, []).append((name, part, colour))
+                for group, batch in batches.items():
+                    history.preview.publish(group, batch, bind_history=False, announce=False)
+        if not dynamic:
+            carry_forward(names)
         updated = set()
         record_show = scope['show']
 
         def show(part, name=None, **kwargs):
-            if name not in names:
+            if dynamic:
+                if not name:
+                    raise ValueError('Component updates require a stable part name')
+                names.add(name)
+                history.preview.components = sorted(names)
+            elif name not in names:
                 raise ValueError(f'Undeclared component replacement: {name}')
             if name in updated:
                 raise ValueError(f'Component shown twice: {name}')
@@ -104,11 +118,15 @@ def update_components(scope, names, *, root):
         scope['show'] = show
         try:
             yield history
+            if not updated:
+                raise ValueError('No components were generated')
             if updated != names:
                 raise ValueError(f'Components not regenerated: {sorted(names - updated)}')
+            if dynamic:
+                carry_forward(updated)
         finally:
             scope['show'] = record_show
-    if version and history.version is not None:
+    if (version or complete_assembly) and history.version is not None:
         manifest = root / 'golf_out/assembly-updates.json'
         saved = json.loads(manifest.read_text()) if manifest.exists() else []
         manifest.write_text(json.dumps(sorted(set(saved + [history.version]))))

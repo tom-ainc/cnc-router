@@ -1,30 +1,45 @@
 """The moving parts as clash-check envelopes: counterweight, gantry and head, at any pose."""
-from golf_py import Part
-from cnc.parts import detail as D
-from cnc.params import (
-    BF15, BF20, BK15, BK20, BLK_H, BLK_L, BLK_Z, BRAKE_L, CHAIN, CHAIN_R, CLAMP_Z, COL_D, COL_T, COL_W, CW_GAP,
-    CW_SHEAVE, HOLDER_L, HOLDER_R, HTD_W, M_CW, PIN_FACE, PL, RACK_OFF, RACK_W, RAIL_H, RAIL_W, REEVE, SHEAVE_D,
-    SPOIL_T, SP_L, SP_OFF, SP_REAR, SP_W, SUP_SPACER, TIP_TO_NOSE, TOOL_D, XD_TOP, X_PINION_PCD, YCH, YN_D, YN_FL,
-    YN_FT, YN_L, YS_D, YS_X, YS_Z, Y_RAIL, Y_RB, Y_RISER, Y_RISER_H, Y_RT, Y_WORK, ZC0, ZCH_LEN, ZN_D, ZN_FL, ZN_FT,
-    ZN_L, ZN_MIN, ZP0, ZP1, ZS_D, ZS_X, ZYP0, ZYP1, Z_CH_F, Z_RAIL_DY, Z_RISER)
-from cnc.geometry.shapes import box, cyl_y, cyl_z, fuse
-from cnc.geometry.motor import MOTOR, x_motor_loc, y_motor_loc, z_motor_loc
-from cnc.geometry.bed import CH_PAD, M_GEAR, RACK_Z, XCH_Y, XCH_Z, Y_FIX
-from cnc.design import namespace
 
-SHEAVE_Y = Y_RT + 40 - 10 - SHEAVE_D / 2 - 10         # top sheave centre, just under the column's top cap
-SHEAVE_Z = ZC0 + 85.0                                 # rope plane, between the lower Y rail and the screw supports
-ROPE_X = 10.0                                         # rope runs 10 mm off the column face, in the gap
+# Golf resolves direct scripts from their folder; the definitions use the repo root.
+if __name__ in ('__main__', '__golf__'):
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = _Path(__file__).resolve().parents[2]
+    _sys.path.insert(0, str(_root))
+    _os.chdir(_root)
+from golf_py import Part
+# Protected imports also keep Golf’s preflight scanner from resolving cnc relative to this folder.
+try:
+    if __name__ not in ('__main__', '__golf__'):
+        from cnc.parts import detail as D
+        from cnc.params import (
+            BF15, BF20, BK15, BK20, BLK_H, BLK_L, BLK_Z, BRAKE_L, CHAIN, CHAIN_R, CLAMP_Z, COL_D, COL_T, COL_W, CW_GAP,
+            CW_SHEAVE, HOLDER_L, HOLDER_R, HTD_W, M_CW, PIN_FACE, PL, RACK_OFF, RACK_W, RAIL_H, RAIL_W, REEVE, SHEAVE_D,
+            SPOIL_T, SP_L, SP_OFF, SP_REAR, SP_W, SUP_SPACER, TIP_TO_NOSE, TOOL_D, XD_TOP, X_PINION_PCD, YCH, YN_D, YN_FL,
+            YN_FT, YN_L, YS_D, YS_X, YS_Z, Y_RAIL, Y_RB, Y_RISER, Y_RISER_H, Y_RT, Y_WORK, ZC0, ZCH_LEN, ZN_D, ZN_FL, ZN_FT,
+            ZN_L, ZN_MIN, ZP0, ZP1, ZS_D, ZS_X, ZYP0, ZYP1, Z_CH_F, Z_RAIL_DY, Z_RISER)
+        from cnc.geometry.shapes import box, cyl_y, cyl_z, fuse
+        from cnc.geometry.motor import MOTOR, x_motor_loc, y_motor_loc, z_motor_loc
+        from cnc.geometry.bed import CH_PAD, M_GEAR, RACK_Z, XCH_Y, XCH_Z, Y_FIX
+        from cnc.design import namespace
+
+        SHEAVE_Y = Y_RT + 40 - 10 - SHEAVE_D / 2 - 10         # top sheave centre, just under the column's top cap
+        SHEAVE_Z = ZC0 + 85.0                                 # rope plane, between the lower Y rail and the screw supports
+        ROPE_X = 10.0                                         # rope runs 10 mm off the column face, in the gap
+except ModuleNotFoundError:
+    raise
 
 
 def top_sheave(c1):
     """Fixed sheave (with its flanges) turning the rope from the carriage, in the gap outside the column's +x wall,
     into the column; it passes through a slot in the wall."""
     return cyl_z(c1 + ROPE_X - SHEAVE_D / 2, SHEAVE_Y, SHEAVE_D / 2 + 5, SHEAVE_Z - 15, SHEAVE_Z + 15)
-CW_X = COL_W - 2 * COL_T - 2 * CW_GAP
-CW_Z = COL_D - 2 * COL_T - 2 * CW_GAP
-CW_LEN = M_CW / 7.85e-6 / ((CW_X - 8) * (CW_Z - 8)) + CW_SHEAVE      # slabs inset 4 for the UHMW guide strips
-CW_TOP_HI = SHEAVE_Y - SHEAVE_D / 2 - 5 - 25         # highest the block's top may go: 25 mm under the fixed sheave
+if __name__ not in ('__main__', '__golf__'):
+    CW_X = COL_W - 2 * COL_T - 2 * CW_GAP
+    CW_Z = COL_D - 2 * COL_T - 2 * CW_GAP
+    CW_LEN = M_CW / 7.85e-6 / ((CW_X - 8) * (CW_Z - 8)) + CW_SHEAVE      # slabs inset 4 for the UHMW guide strips
+    CW_TOP_HI = SHEAVE_Y - SHEAVE_D / 2 - 5 - 25         # highest the block's top may go: 25 mm under the fixed sheave
 
 
 def counterweight(xs, ys):
@@ -150,3 +165,14 @@ def head(xs, ys, tip, motors=True, zchain=True):
     zaxis = fuse(zblk + [zplate, clamp, znut] + ([zmov] if zchain else []))
     spindle = fuse([sp, cowl, holder])
     return carriage, zaxis, spindle, tool
+
+def main():
+    """Build and show this file's geometry: golf run cnc/geometry/moving.py."""
+    import importlib
+    def emit(part, name, **kwargs):
+        show(part, name, **kwargs)
+    importlib.import_module('cnc.part_run').run(globals(), emit)
+
+
+if __name__ in ('__main__', '__golf__'):
+    main()

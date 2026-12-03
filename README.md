@@ -147,6 +147,30 @@ snapshot and camera. The selected script is stored in the URL fragment so it
 survives refresh. Failed runs remain visible with a failure indicator and retain
 the last successful model for that script.
 
+All geometry definition files are directly runnable from the repository root:
+
+| Command | Geometry shown |
+| --- | --- |
+| `golf run cnc/parts/items.py` | Complete detailed assembly, without checks or simulations |
+| `golf run cnc/parts/detail.py` | Mechanical components |
+| `golf run cnc/parts/electrical.py` | Electrical/pneumatic components and their machined mounting parts |
+| `golf run cnc/parts/floor.py` | Floor frame and feet |
+| `golf run cnc/parts/rope.py` | Counterweight rope |
+| `golf run cnc/parts/pinion.py` | Both X-drive pinions |
+| `golf run cnc/parts/fasteners.py` | Representative fasteners |
+| `golf run cnc/geometry/profiles.py` | Example plate, tube and turned profiles |
+| `golf run cnc/geometry/shapes.py` | Basic envelope shape examples |
+| `golf run cnc/geometry/motor.py` | Catalogue motor and clearance envelope |
+| `golf run cnc/geometry/bed.py` | Fixed bed envelopes |
+| `golf run cnc/geometry/moving.py` | Moving assembly envelopes |
+| `golf run cnc/geometry/world.py` | World-placed bed, base and feet envelopes |
+| `golf run cnc/geometry/pose.py` | Complete posed clearance envelopes |
+
+Detailed component scripts stream parts and replace their named outputs in the
+saved assembly, preserving unrelated components. Helper and envelope scripts
+show standalone examples. Importing these modules from the full design does not
+call `show()`.
+
 The rope definition is directly runnable: `golf run cnc/parts/rope.py` rebuilds
 the swept rope and replaces `gantry_frame.rope` in the latest saved router
 assembly. Other components retain their geometry, colours and grouping. The

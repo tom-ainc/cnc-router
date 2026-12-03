@@ -4,47 +4,61 @@ front E-stop, the pop-up pins, the cable ducts, and every cable, hose and intern
 The cabinet sits on a stand welded to stubs that continue the floor frame's front and rear rails past the bed's right end,
 so the floor depth is unchanged. World frame for the cabinet and stand (X along the machine, Y back, Z up).
 """
+
+# Golf resolves direct scripts from their folder; the definitions use the repo root.
+if __name__ in ('__main__', '__golf__'):
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = _Path(__file__).resolve().parents[2]
+    _sys.path.insert(0, str(_root))
+    _os.chdir(_root)
 import math
 
-from cnc.parts import detail as D
-from cnc.geometry import profiles as P
-from cnc.parts.detail import box, cyl, drill, item, screw, weld
+# Protected imports also keep Golf’s preflight scanner from resolving cnc relative to this folder.
+try:
+    if __name__ not in ('__main__', '__golf__'):
+        from cnc.parts import detail as D
+        from cnc.geometry import profiles as P
+        from cnc.parts.detail import box, cyl, drill, item, screw, weld
 
-# ------------------------------------------------------------------ the cabinet: size and where it sits (world)
-CAB = dict(x0=2660.0, x1=3260.0, y0=38.5, y1=338.5, z0=520.0, z1=1320.0, t=1.5)     # 600 W x 800 H x 300 D sheet steel
-BP_Y = CAB["y1"] - CAB["t"] - 20.0                   # backplate's back face (on 20 mm studs)
-BP_T = 3.0
-BP = dict(u0=CAB["x0"] + 20.0, v0=CAB["z0"] + 20.0, W=560.0, H=760.0)
-UPR = (2700.0, 3220.0)
-FAN_M3H = 70.0
-PINS_X = (400.0, 1200.0, 2100.0)                     # pop-up pins: between cross members                                       # 150 mm filter fan, delivered through its inlet and exhaust filters                               # stand uprights, SHS 40x40x3
-STUB_X1 = 3300.0                                     # floor-rail stubs run to here
+        # ------------------------------------------------------------------ the cabinet: size and where it sits (world)
+        CAB = dict(x0=2660.0, x1=3260.0, y0=38.5, y1=338.5, z0=520.0, z1=1320.0, t=1.5)     # 600 W x 800 H x 300 D sheet steel
+        BP_Y = CAB["y1"] - CAB["t"] - 20.0                   # backplate's back face (on 20 mm studs)
+        BP_T = 3.0
+        BP = dict(u0=CAB["x0"] + 20.0, v0=CAB["z0"] + 20.0, W=560.0, H=760.0)
+        UPR = (2700.0, 3220.0)
+        FAN_M3H = 70.0
+        PINS_X = (400.0, 1200.0, 2100.0)                     # pop-up pins: between cross members                                       # 150 mm filter fan, delivered through its inlet and exhaust filters                               # stand uprights, SHS 40x40x3
+        STUB_X1 = 3300.0                                     # floor-rail stubs run to here
 
-# Components on the backplate: name, (u, v) lower-left on the plate, (w, h) on the plate, depth, kg, how mounted, part number
-COMPONENTS = [
-    ("terminals", (20, 20), (300, 60), 45, 0.8, "din", "terminal blocks: 4 mm2 feed-through, PE, fused, 2-level sensor blocks"),
-    ("controller", (350, 10), (160, 100), 40, 0.4, "ears", "motion controller, Ethernet, 4 axes step/dir, 16 in / 8 out"),
-    ("psu_x1", (25, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), X1"),
-    ("psu_x2", (155, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), X2"),
-    ("psu_y", (285, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), Y"),
-    ("psu_z", (415, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), Z"),
-    ("vfd", (15, 430), (87, 157), 152, 1.8, "ears", "Delta VFD11AMS21ANSHA, 1-ph 230 V in, 11 A, 1500 Hz, STO"),
-    ("drv_x1", (122, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver for 34E1K-120 (salvaged), X1"),
-    ("drv_x2", (229, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver, X2"),
-    ("drv_y", (336, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver, Y"),
-    ("drv_z", (443, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver, Z"),
-    ("rcd", (20, 650), (36, 90), 75, 0.25, "din", "RCBO 16 A 30 mA type A, 2-pole (supply protection)"),
-    ("mcb_vfd", (60, 650), (36, 90), 75, 0.2, "din", "MCB 10 A C-curve 2-pole, VFD"),
-    ("mcb_psu", (100, 650), (36, 90), 75, 0.2, "din", "MCB 6 A C-curve 2-pole, stepper supplies"),
-    ("mcb_ctl", (140, 650), (18, 90), 75, 0.1, "din", "MCB 2 A 1-pole, 24 V supply and control"),
-    ("contactor", (165, 650), (45, 85), 80, 0.35, "din", "contactor 25 A AC-1, 24 V DC coil, 2 NO + aux"),
-    ("safety_relay", (220, 650), (22.5, 100), 115, 0.2, "din", "E-stop safety relay, 2-channel, 3 NO"),
-    ("psu_24", (250, 650), (40, 90), 100, 0.3, "din", "24 V 2.5 A DIN supply"),
-    ("brake_relay", (300, 650), (16, 90), 70, 0.05, "din", "interface relay, Y brake"),
-    ("valve_relays", (322, 650), (44, 90), 70, 0.15, "din", "3 interface relays, solenoid valves"),
-    ("emc_filter", (380, 645), (60, 100), 50, 0.6, "ears", "single-phase EMC filter 16 A, VFD input"),
-]
-DUCT_V = [(115, 155), (385, 425), (595, 640)]                  # horizontal slotted ducts 40 tall between the rows (v ranges)
+        # Components on the backplate: name, (u, v) lower-left on the plate, (w, h) on the plate, depth, kg, how mounted, part number
+        COMPONENTS = [
+            ("terminals", (20, 20), (300, 60), 45, 0.8, "din", "terminal blocks: 4 mm2 feed-through, PE, fused, 2-level sensor blocks"),
+            ("controller", (350, 10), (160, 100), 40, 0.4, "ears", "motion controller, Ethernet, 4 axes step/dir, 16 in / 8 out"),
+            ("psu_x1", (25, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), X1"),
+            ("psu_x2", (155, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), X2"),
+            ("psu_y", (285, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), Y"),
+            ("psu_z", (415, 165), (115, 215), 50, 1.2, "ears", "60 V 14.6 A 350 W supply (salvaged), Z"),
+            ("vfd", (15, 430), (87, 157), 152, 1.8, "ears", "Delta VFD11AMS21ANSHA, 1-ph 230 V in, 11 A, 1500 Hz, STO"),
+            ("drv_x1", (122, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver for 34E1K-120 (salvaged), X1"),
+            ("drv_x2", (229, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver, X2"),
+            ("drv_y", (336, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver, Y"),
+            ("drv_z", (443, 430), (97, 151), 52, 0.6, "ears", "closed-loop stepper driver, Z"),
+            ("rcd", (20, 650), (36, 90), 75, 0.25, "din", "RCBO 16 A 30 mA type A, 2-pole (supply protection)"),
+            ("mcb_vfd", (60, 650), (36, 90), 75, 0.2, "din", "MCB 10 A C-curve 2-pole, VFD"),
+            ("mcb_psu", (100, 650), (36, 90), 75, 0.2, "din", "MCB 6 A C-curve 2-pole, stepper supplies"),
+            ("mcb_ctl", (140, 650), (18, 90), 75, 0.1, "din", "MCB 2 A 1-pole, 24 V supply and control"),
+            ("contactor", (165, 650), (45, 85), 80, 0.35, "din", "contactor 25 A AC-1, 24 V DC coil, 2 NO + aux"),
+            ("safety_relay", (220, 650), (22.5, 100), 115, 0.2, "din", "E-stop safety relay, 2-channel, 3 NO"),
+            ("psu_24", (250, 650), (40, 90), 100, 0.3, "din", "24 V 2.5 A DIN supply"),
+            ("brake_relay", (300, 650), (16, 90), 70, 0.05, "din", "interface relay, Y brake"),
+            ("valve_relays", (322, 650), (44, 90), 70, 0.15, "din", "3 interface relays, solenoid valves"),
+            ("emc_filter", (380, 645), (60, 100), 50, 0.6, "ears", "single-phase EMC filter 16 A, VFD input"),
+        ]
+        DUCT_V = [(115, 155), (385, 425), (595, 640)]                  # horizontal slotted ducts 40 tall between the rows (v ranges)
+except ModuleNotFoundError:
+    raise
 
 
 def _w(u, v, y):
@@ -329,55 +343,56 @@ def world_ducts(g):
 
 # ------------------------------------------------------------------ cables, hoses and internal wires
 # name: (what, outside dia mm, kg/m, device it starts at, chains it runs through in order, cabinet terminal)
-CABLE_LIST = [
-    ("cable.spindle_power", "4G2.5 shielded continuous-flex", 13.0, 0.30, "spindle.body", ["Z", "Y", "X"], "cabinet.vfd"),
-    ("cable.spindle_fan", "3G0.75 continuous-flex", 6.5, 0.08, "spindle.body", ["Z", "Y", "X"], "cabinet.terminals"),
-    ("cable.spindle_sensors", "5 x 0.25 continuous-flex (clamp, unclamp sensors)", 6.0, 0.06, "spindle.body", ["Z", "Y", "X"], "cabinet.terminals"),
-    ("hose.tool_release", "PU 8/6 air", 8.0, 0.03, "spindle.body", ["Z", "Y", "X"], "air.valves"),
-    ("hose.taper_blow", "PU 6/4 air", 6.0, 0.02, "spindle.body", ["Z", "Y", "X"], "air.valves"),
-    ("cable.z_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "y_carriage.z_motor", ["Y", "X"], "cabinet.drv_z"),
-    ("cable.z_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "y_carriage.z_motor", ["Y", "X"], "cabinet.drv_z"),
-    ("cable.z_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.z_home", ["Y", "X"], "cabinet.terminals"),
-    ("cable.y_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "gantry_drives.y_motor", ["X"], "cabinet.drv_y"),
-    ("cable.y_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "gantry_drives.y_motor", ["X"], "cabinet.drv_y"),
-    ("cable.y_brake", "2 x 0.75 continuous-flex", 6.0, 0.05, "gantry_drives.y_brake", ["X"], "cabinet.terminals"),
-    ("cable.y_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.y_home", ["X"], "cabinet.terminals"),
-    ("cable.x1_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "gantry_drives.x_motor_bottom", ["X"], "cabinet.drv_x1"),
-    ("cable.x1_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "gantry_drives.x_motor_bottom", ["X"], "cabinet.drv_x1"),
-    ("cable.x2_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "gantry_drives.x_motor_top", ["X"], "cabinet.drv_x2"),
-    ("cable.x2_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "gantry_drives.x_motor_top", ["X"], "cabinet.drv_x2"),
-    ("cable.x1_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.x_home_bottom", ["X"], "cabinet.terminals"),
-    ("cable.x2_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.x_home_top", ["X"], "cabinet.terminals"),
-    ("cable.estop_front", "4 x 0.75 PUR", 6.5, 0.06, "estop.front_box", [], "cabinet.safety_relay"),
-    ("hose.popup_pins", "PU 6/4 air, tee to 3 cylinders", 6.0, 0.02, "popup.cyl_1", [], "air.valves"),
-    ("hose.supply", "PU 10/7 air from the compressor's line", 10.0, 0.05, "air.frl", [], "air.valves"),
-    ("cable.mains", "3G2.5 H07RN-F, 3 m, 15 A plug", 11.0, 0.20, "cabinet.rcd", [], "cabinet.terminals"),
-]
-# internal wiring: (from, to, what) - every component's terminals in use
-WIRES = [
-    ("cable.mains", "cabinet.rcd", "L N PE: 15 A plug to RCBO 16 A 30 mA, PE to the PE bar"),
-    ("cabinet.rcd", "cabinet.mcb_vfd", "L N 2.5 mm2"), ("cabinet.rcd", "cabinet.mcb_psu", "L N 1.5 mm2"), ("cabinet.rcd", "cabinet.mcb_ctl", "L 1.0 mm2"),
-    ("cabinet.mcb_vfd", "cabinet.emc_filter", "L N 2.5 mm2"), ("cabinet.emc_filter", "cabinet.vfd", "L N 2.5 mm2 to R/L1 S/L2"),
-    ("cabinet.mcb_psu", "cabinet.contactor", "L N 1.5 mm2 through the main contacts"),
-    ("cabinet.contactor", "cabinet.psu_x1", "L N 1.0 mm2"), ("cabinet.contactor", "cabinet.psu_x2", "L N 1.0 mm2"),
-    ("cabinet.contactor", "cabinet.psu_y", "L N 1.0 mm2"), ("cabinet.contactor", "cabinet.psu_z", "L N 1.0 mm2"),
-    ("cabinet.psu_x1", "cabinet.drv_x1", "+60 V / 0 V 1.5 mm2"), ("cabinet.psu_x2", "cabinet.drv_x2", "+60 V / 0 V 1.5 mm2"),
-    ("cabinet.psu_y", "cabinet.drv_y", "+60 V / 0 V 1.5 mm2"), ("cabinet.psu_z", "cabinet.drv_z", "+60 V / 0 V 1.5 mm2"),
-    ("cabinet.mcb_ctl", "cabinet.psu_24", "L N 1.0 mm2"),
-    ("cabinet.psu_24", "cabinet.terminals", "24 V / 0 V bus 1.0 mm2"),
-    ("cabinet.terminals", "cabinet.controller", "24 V supply, 16 inputs (home switches, spindle sensors, VFD fault, driver alarms)"),
-    ("cabinet.controller", "cabinet.drv_x1", "step, dir, enable, alarm (shielded 4-pair)"), ("cabinet.controller", "cabinet.drv_x2", "step, dir, enable, alarm"),
-    ("cabinet.controller", "cabinet.drv_y", "step, dir, enable, alarm"), ("cabinet.controller", "cabinet.drv_z", "step, dir, enable, alarm"),
-    ("cabinet.controller", "cabinet.vfd", "0-10 V speed, run/stop, fault (shielded)"),
-    ("cabinet.controller", "cabinet.brake_relay", "output: Y brake release"), ("cabinet.brake_relay", "cabinet.terminals", "24 V to the brake's terminals"),
-    ("cabinet.controller", "cabinet.valve_relays", "outputs: tool release, taper blow, pop-up pins"),
-    ("cabinet.valve_relays", "air.valves", "24 V to 3 solenoids (3 x 2 x 0.5 cable via the gland)"),
-    ("cabinet.terminals", "cabinet.safety_relay", "door E-stop and front E-stop, 2 channels each, in series"),
-    ("cabinet.safety_relay", "cabinet.contactor", "safety output to the contactor coil (drops the stepper supplies)"),
-    ("cabinet.safety_relay", "cabinet.vfd", "STO1 / STO2: safe torque off"),
-    ("cabinet.safety_relay", "cabinet.controller", "E-stop status input"),
-    ("cabinet.psu_24", "cabinet.fan", "24 V to the filter fan"),
-]
+if __name__ not in ('__main__', '__golf__'):
+    CABLE_LIST = [
+        ("cable.spindle_power", "4G2.5 shielded continuous-flex", 13.0, 0.30, "spindle.body", ["Z", "Y", "X"], "cabinet.vfd"),
+        ("cable.spindle_fan", "3G0.75 continuous-flex", 6.5, 0.08, "spindle.body", ["Z", "Y", "X"], "cabinet.terminals"),
+        ("cable.spindle_sensors", "5 x 0.25 continuous-flex (clamp, unclamp sensors)", 6.0, 0.06, "spindle.body", ["Z", "Y", "X"], "cabinet.terminals"),
+        ("hose.tool_release", "PU 8/6 air", 8.0, 0.03, "spindle.body", ["Z", "Y", "X"], "air.valves"),
+        ("hose.taper_blow", "PU 6/4 air", 6.0, 0.02, "spindle.body", ["Z", "Y", "X"], "air.valves"),
+        ("cable.z_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "y_carriage.z_motor", ["Y", "X"], "cabinet.drv_z"),
+        ("cable.z_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "y_carriage.z_motor", ["Y", "X"], "cabinet.drv_z"),
+        ("cable.z_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.z_home", ["Y", "X"], "cabinet.terminals"),
+        ("cable.y_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "gantry_drives.y_motor", ["X"], "cabinet.drv_y"),
+        ("cable.y_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "gantry_drives.y_motor", ["X"], "cabinet.drv_y"),
+        ("cable.y_brake", "2 x 0.75 continuous-flex", 6.0, 0.05, "gantry_drives.y_brake", ["X"], "cabinet.terminals"),
+        ("cable.y_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.y_home", ["X"], "cabinet.terminals"),
+        ("cable.x1_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "gantry_drives.x_motor_bottom", ["X"], "cabinet.drv_x1"),
+        ("cable.x1_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "gantry_drives.x_motor_bottom", ["X"], "cabinet.drv_x1"),
+        ("cable.x2_motor_power", "4 x 1.0 shielded continuous-flex", 8.0, 0.10, "gantry_drives.x_motor_top", ["X"], "cabinet.drv_x2"),
+        ("cable.x2_motor_encoder", "encoder 6 x 0.14 shielded", 7.0, 0.06, "gantry_drives.x_motor_top", ["X"], "cabinet.drv_x2"),
+        ("cable.x1_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.x_home_bottom", ["X"], "cabinet.terminals"),
+        ("cable.x2_home", "3 x 0.34 PUR", 5.0, 0.04, "sensors.x_home_top", ["X"], "cabinet.terminals"),
+        ("cable.estop_front", "4 x 0.75 PUR", 6.5, 0.06, "estop.front_box", [], "cabinet.safety_relay"),
+        ("hose.popup_pins", "PU 6/4 air, tee to 3 cylinders", 6.0, 0.02, "popup.cyl_1", [], "air.valves"),
+        ("hose.supply", "PU 10/7 air from the compressor's line", 10.0, 0.05, "air.frl", [], "air.valves"),
+        ("cable.mains", "3G2.5 H07RN-F, 3 m, 15 A plug", 11.0, 0.20, "cabinet.rcd", [], "cabinet.terminals"),
+    ]
+    # internal wiring: (from, to, what) - every component's terminals in use
+    WIRES = [
+        ("cable.mains", "cabinet.rcd", "L N PE: 15 A plug to RCBO 16 A 30 mA, PE to the PE bar"),
+        ("cabinet.rcd", "cabinet.mcb_vfd", "L N 2.5 mm2"), ("cabinet.rcd", "cabinet.mcb_psu", "L N 1.5 mm2"), ("cabinet.rcd", "cabinet.mcb_ctl", "L 1.0 mm2"),
+        ("cabinet.mcb_vfd", "cabinet.emc_filter", "L N 2.5 mm2"), ("cabinet.emc_filter", "cabinet.vfd", "L N 2.5 mm2 to R/L1 S/L2"),
+        ("cabinet.mcb_psu", "cabinet.contactor", "L N 1.5 mm2 through the main contacts"),
+        ("cabinet.contactor", "cabinet.psu_x1", "L N 1.0 mm2"), ("cabinet.contactor", "cabinet.psu_x2", "L N 1.0 mm2"),
+        ("cabinet.contactor", "cabinet.psu_y", "L N 1.0 mm2"), ("cabinet.contactor", "cabinet.psu_z", "L N 1.0 mm2"),
+        ("cabinet.psu_x1", "cabinet.drv_x1", "+60 V / 0 V 1.5 mm2"), ("cabinet.psu_x2", "cabinet.drv_x2", "+60 V / 0 V 1.5 mm2"),
+        ("cabinet.psu_y", "cabinet.drv_y", "+60 V / 0 V 1.5 mm2"), ("cabinet.psu_z", "cabinet.drv_z", "+60 V / 0 V 1.5 mm2"),
+        ("cabinet.mcb_ctl", "cabinet.psu_24", "L N 1.0 mm2"),
+        ("cabinet.psu_24", "cabinet.terminals", "24 V / 0 V bus 1.0 mm2"),
+        ("cabinet.terminals", "cabinet.controller", "24 V supply, 16 inputs (home switches, spindle sensors, VFD fault, driver alarms)"),
+        ("cabinet.controller", "cabinet.drv_x1", "step, dir, enable, alarm (shielded 4-pair)"), ("cabinet.controller", "cabinet.drv_x2", "step, dir, enable, alarm"),
+        ("cabinet.controller", "cabinet.drv_y", "step, dir, enable, alarm"), ("cabinet.controller", "cabinet.drv_z", "step, dir, enable, alarm"),
+        ("cabinet.controller", "cabinet.vfd", "0-10 V speed, run/stop, fault (shielded)"),
+        ("cabinet.controller", "cabinet.brake_relay", "output: Y brake release"), ("cabinet.brake_relay", "cabinet.terminals", "24 V to the brake's terminals"),
+        ("cabinet.controller", "cabinet.valve_relays", "outputs: tool release, taper blow, pop-up pins"),
+        ("cabinet.valve_relays", "air.valves", "24 V to 3 solenoids (3 x 2 x 0.5 cable via the gland)"),
+        ("cabinet.terminals", "cabinet.safety_relay", "door E-stop and front E-stop, 2 channels each, in series"),
+        ("cabinet.safety_relay", "cabinet.contactor", "safety output to the contactor coil (drops the stepper supplies)"),
+        ("cabinet.safety_relay", "cabinet.vfd", "STO1 / STO2: safe torque off"),
+        ("cabinet.safety_relay", "cabinet.controller", "E-stop status input"),
+        ("cabinet.psu_24", "cabinet.fan", "24 V to the filter fan"),
+    ]
 
 
 def cable_names():
@@ -401,10 +416,11 @@ def _chain_end(spec, ref):
     return tuple(p), tuple(spec["F"])
 
 
-CH = {"X": "bed.x_chain", "Y": "gantry_drives.y_chain", "Z": "y_carriage.z_chain"}
-CH_MOVING = {"X": "x", "Y": "xy", "Z": "xyz"}           # the group each chain's moving end rides with
-CH_FIXED = {"X": "fixed", "Y": "x", "Z": "xy"}
-GROUP_CHAINS = {"xyz": ["Z", "Y", "X"], "xy": ["Y", "X"], "x": ["X"], "fixed": [], "world": []}
+if __name__ not in ('__main__', '__golf__'):
+    CH = {"X": "bed.x_chain", "Y": "gantry_drives.y_chain", "Z": "y_carriage.z_chain"}
+    CH_MOVING = {"X": "x", "Y": "xy", "Z": "xyz"}           # the group each chain's moving end rides with
+    CH_FIXED = {"X": "fixed", "Y": "x", "Z": "xy"}
+    GROUP_CHAINS = {"xyz": ["Z", "Y", "X"], "xy": ["Y", "X"], "x": ["X"], "fixed": [], "world": []}
 
 
 def routes(g, items):
@@ -530,3 +546,14 @@ def check(g, items, require, routes_):
             need_m3h, "<=", FAN_M3H, "m3/h", evidence={"tool": f"losses {loss:.0f} W (supplies at 86 %, drivers, VFD at 97 %); walls 5.5 W/m2K over {area:.2f} m2; "
                                                                 "airflow 3.1 x P / dT", "leaves_out": "sun, other heat in the room"})
     return lengths
+
+def main():
+    """Build and show this file's geometry: golf run cnc/parts/electrical.py."""
+    import importlib
+    def emit(part, name, **kwargs):
+        show(part, name, **kwargs)
+    importlib.import_module('cnc.part_run').run(globals(), emit)
+
+
+if __name__ in ('__main__', '__golf__'):
+    main()

@@ -1,6 +1,20 @@
 """Sketch-based pads and circular extrusions used by the clearance envelopes."""
+
+# Golf resolves direct scripts from their folder; the definitions use the repo root.
+if __name__ in ('__main__', '__golf__'):
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = _Path(__file__).resolve().parents[2]
+    _sys.path.insert(0, str(_root))
+    _os.chdir(_root)
 from golf_py import Axis, Location, Part, Sketch
-from cnc.geometry import profiles as P
+# Protected imports also keep Golf’s preflight scanner from resolving cnc relative to this folder.
+try:
+    if __name__ not in ('__main__', '__golf__'):
+        from cnc.geometry import profiles as P
+except ModuleNotFoundError:
+    raise
 
 
 def fuse(parts):
@@ -39,3 +53,14 @@ class Bounds:
 
     def max(self):
         return self._max
+
+def main():
+    """Build and show this file's geometry: golf run cnc/geometry/shapes.py."""
+    import importlib
+    def emit(part, name, **kwargs):
+        show(part, name, **kwargs)
+    importlib.import_module('cnc.part_run').run(globals(), emit)
+
+
+if __name__ in ('__main__', '__golf__'):
+    main()

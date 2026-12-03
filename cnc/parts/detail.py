@@ -7,11 +7,21 @@ router script's globals, for every layout dimension, so the detail follows the l
 Each assembly returns items: dict(name, part, mat, kind, note, group, qty)
   kind "bought" (note: part number) or "made" (note: how it is made); group: which axes move it.
 """
+
+# Golf resolves direct scripts from their folder; the definitions use the repo root.
+if __name__ in ('__main__', '__golf__'):
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = _Path(__file__).resolve().parents[2]
+    _sys.path.insert(0, str(_root))
+    _os.chdir(_root)
 import math
 
 from golf_py import Axis, Location, Part, Sketch
 
-DENS = {"steel": 7.85, "6061": 2.70, "MDF": 0.75, "UHMW": 0.94, "cast iron": 7.2}   # g/cm^3
+if __name__ not in ('__main__', '__golf__'):
+    DENS = {"steel": 7.85, "6061": 2.70, "MDF": 0.75, "UHMW": 0.94, "cast iron": 7.2}   # g/cm^3
 
 
 # ------------------------------------------------------------------ geometry helpers
@@ -43,7 +53,8 @@ def fuse(parts):
     return Part.union(parts)
 
 
-_FACE = {"+z": None, "-z": (Axis.X, 180), "+x": (Axis.Y, 90), "-x": (Axis.Y, -90), "+y": (Axis.X, -90), "-y": (Axis.X, 90)}
+if __name__ not in ('__main__', '__golf__'):
+    _FACE = {"+z": None, "-z": (Axis.X, 180), "+x": (Axis.Y, 90), "-x": (Axis.Y, -90), "+y": (Axis.X, -90), "-y": (Axis.X, 90)}
 
 
 def drill(part, face, pts, r, depth=None, cbore=None):
@@ -146,7 +157,8 @@ def c_block():
 def c_support(L, B, H, h, bore, P, cap=0.0, hole_r=3.3):
     """BK/BF end section includes shoulders and shaft bore; cross-drill the feet."""
     # P is the catalogue mounting pitch, hence the explicit module alias here.
-    from cnc.geometry import profiles
+    import importlib
+    profiles = importlib.import_module("cnc.geometry.profiles")
     shoulder = H-h-.45*H
     section = Sketch.polygon([(-B/2,-h),(B/2,-h),(B/2,shoulder),(.3*B,shoulder),
                               (.3*B,H-h),(-.3*B,H-h),(-.3*B,shoulder),(-B/2,shoulder)]) - Sketch.circle(bore/2)
@@ -245,27 +257,18 @@ def item(name, part, mat, kind, note, group, qty=1):
 
 
 # ------------------------------------------------------------------ joints: every fastener and weld, registered where the holes are drilled
+# Protected imports also keep Golf’s preflight scanner from resolving cnc relative to this folder.
 try:
-    from cnc.parts import fasteners as FA
-    from cnc.geometry import profiles as P
-    from cnc.parts.progress import ready
-    from cnc.parts.pinion import c_pinion, drive_pinion, pinion_location
-except ModuleNotFoundError as error:
-    if error.name != 'cnc':
-        raise
-    # Golf resolves direct scripts from their own folder, not the repository root.
-    import importlib
-    import sys
-    from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    FA = importlib.import_module('cnc.parts.fasteners')
-    P = importlib.import_module('cnc.geometry.profiles')
-    ready = importlib.import_module('cnc.parts.progress').ready
-    pinion_module = importlib.import_module('cnc.parts.pinion')
-    c_pinion, drive_pinion, pinion_location = pinion_module.c_pinion, pinion_module.drive_pinion, pinion_module.pinion_location
+    if __name__ not in ('__main__', '__golf__'):
+        from cnc.parts import fasteners as FA
+        from cnc.geometry import profiles as P
+        from cnc.parts.progress import ready
+        from cnc.parts.pinion import c_pinion, drive_pinion, pinion_location
 
-JOINTS = []     # dict(name, step, parts (head side first; the last takes the thread unless there is a nut), f, pts, dir, grip, hole, into)
-WELDS = []      # dict(name, step, a, b, how)
+        JOINTS = []     # dict(name, step, parts (head side first; the last takes the thread unless there is a nut), f, pts, dir, grip, hole, into)
+        WELDS = []      # dict(name, step, a, b, how)
+except ModuleNotFoundError:
+    raise
 
 
 def tp(loc, p):
@@ -503,8 +506,9 @@ def atc_assembly(g):
     return out
 
 
-T_MOTOR_FLANGE = 10.0     # 34E1K-120 flange thickness under the bolt heads (assumed: the STEP's flange is not measured)
-X_PULLEYS = (20, 60)      # X drive belt: 20T on the 14 mm motor shaft (a 15T is too small to bore 14), 60T on the pinion shaft
+if __name__ not in ('__main__', '__golf__'):
+    T_MOTOR_FLANGE = 10.0     # 34E1K-120 flange thickness under the bolt heads (assumed: the STEP's flange is not measured)
+    X_PULLEYS = (20, 60)      # X drive belt: 20T on the 14 mm motor shaft (a 15T is too small to bore 14), 60T on the pinion shaft
 
 
 def x_drive_layout(g, c0, y, sgn):
@@ -1085,18 +1089,12 @@ def c_block_env():
     return P.extrude(P.rectangle(-24,24,5.5,40)-P.rectangle(-12,12,-1,23),'x',-51,42)
 
 def main():
-    """Preview a short rack section: golf run cnc/parts/detail.py."""
+    """Build and show this file's geometry: golf run cnc/parts/detail.py."""
     import importlib
-    params = importlib.import_module('cnc.params')
-    bed = importlib.import_module('cnc.geometry.bed')
-    dimensions = dict(X_BED=(0, 250), RACK_W=params.RACK_W, RACK_H=params.RACK_H,
-                      M_GEAR=bed.M_GEAR, RACK_Z=(0, params.RACK_H))
-    from pathlib import Path
-    live_build = importlib.import_module('cnc.live_history').live_build
-    with live_build(globals(), root=Path(__file__).resolve().parents[2]):
-        show(_rack(dimensions, 0, 1), 'helical_rack', colour=(0.55, 0.58, 0.63), group='Rack')
+    def emit(part, name, **kwargs):
+        show(part, name, **kwargs)
+    importlib.import_module('cnc.part_run').run(globals(), emit)
 
 
-# Golf executes definition scripts as __golf__, leaving ordinary imports inert.
 if __name__ in ('__main__', '__golf__'):
     main()

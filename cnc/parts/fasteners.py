@@ -4,27 +4,37 @@ ISO 7089 washers, ISO 4026 set screws, self-drilling and chipboard screws), leng
 A fastener sits at `p` (the point where its head bears, or for a set screw its outer end) and points along `d`
 (from the head towards the thread's end).
 """
+
+# Golf resolves direct scripts from their folder; the definitions use the repo root.
+if __name__ in ('__main__', '__golf__'):
+    import os as _os
+    import sys as _sys
+    from pathlib import Path as _Path
+    _root = _Path(__file__).resolve().parents[2]
+    _sys.path.insert(0, str(_root))
+    _os.chdir(_root)
 import math
 
 from golf_py import Axis, Location, Sketch
 
 # d: (head dia, head height, hex key, tap drill radius, clearance radius, torque N*m for 8.8 into steel, spanner, nut height)
-ISO = {3: (5.5, 3.0, 2.5, 1.25, 1.7, 1.2, 5.5, 2.4), 4: (7.0, 4.0, 3.0, 1.65, 2.25, 2.9, 7.0, 3.2),
-       5: (8.5, 5.0, 4.0, 2.1, 2.75, 6.0, 8.0, 4.7), 6: (10.0, 6.0, 5.0, 2.5, 3.3, 10.0, 10.0, 5.2),
-       8: (13.0, 8.0, 6.0, 3.4, 4.5, 25.0, 13.0, 6.8), 10: (16.0, 10.0, 8.0, 4.2, 5.5, 49.0, 16.0, 8.4),
-       12: (18.0, 12.0, 10.0, 5.1, 6.6, 85.0, 18.0, 10.8), 16: (24.0, 16.0, 14.0, 7.0, 8.75, 210.0, 24.0, 14.8)}
-LENGTHS = [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200]
-# thread engagement needed, in diameters, by the tapped part's material
-ENGAGE = {"steel": 1.0, "6061": 1.5, "cast iron": 1.25, "MDF": 2.5, "nut": 0.8}
+if __name__ not in ('__main__', '__golf__'):
+    ISO = {3: (5.5, 3.0, 2.5, 1.25, 1.7, 1.2, 5.5, 2.4), 4: (7.0, 4.0, 3.0, 1.65, 2.25, 2.9, 7.0, 3.2),
+           5: (8.5, 5.0, 4.0, 2.1, 2.75, 6.0, 8.0, 4.7), 6: (10.0, 6.0, 5.0, 2.5, 3.3, 10.0, 10.0, 5.2),
+           8: (13.0, 8.0, 6.0, 3.4, 4.5, 25.0, 13.0, 6.8), 10: (16.0, 10.0, 8.0, 4.2, 5.5, 49.0, 16.0, 8.4),
+           12: (18.0, 12.0, 10.0, 5.1, 6.6, 85.0, 18.0, 10.8), 16: (24.0, 16.0, 14.0, 7.0, 8.75, 210.0, 24.0, 14.8)}
+    LENGTHS = [4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200]
+    # thread engagement needed, in diameters, by the tapped part's material
+    ENGAGE = {"steel": 1.0, "6061": 1.5, "cast iron": 1.25, "MDF": 2.5, "nut": 0.8}
 
-# DIN 7984 low-head cap screws: d: (head dia, head height, hex key)
-LOW = {5: (8.5, 3.5, 3.0), 6: (10.0, 4.0, 4.0), 8: (13.0, 5.0, 5.0), 10: (16.0, 6.0, 7.0)}
-# DIN 911 hex keys: short arm length, the reach straight down a screw's axis
-KEY_SHORT = {2.5: 18.0, 3.0: 20.0, 4.0: 25.0, 5.0: 28.0, 6.0: 32.0, 7.0: 34.0, 8.0: 36.0, 10.0: 40.0, 14.0: 56.0}
+    # DIN 7984 low-head cap screws: d: (head dia, head height, hex key)
+    LOW = {5: (8.5, 3.5, 3.0), 6: (10.0, 4.0, 4.0), 8: (13.0, 5.0, 5.0), 10: (16.0, 6.0, 7.0)}
+    # DIN 911 hex keys: short arm length, the reach straight down a screw's axis
+    KEY_SHORT = {2.5: 18.0, 3.0: 20.0, 4.0: 25.0, 5.0: 28.0, 6.0: 32.0, 7.0: 34.0, 8.0: 36.0, 10.0: 40.0, 14.0: 56.0}
 
-TYPES = {"SHCS": "ISO 4762 socket head cap screw", "LHCS": "DIN 7984 low-head cap screw", "CSK": "ISO 10642 countersunk screw", "HEX": "ISO 4017 hex bolt",
-         "SET": "ISO 4026 set screw, cup point", "TEK": "self-drilling wafer-head screw 10-16", "WOOD": "chipboard screw, countersunk",
-         "ROD": "threaded rod, 2 nuts and washers", "STUD": "levelling foot stud"}
+    TYPES = {"SHCS": "ISO 4762 socket head cap screw", "LHCS": "DIN 7984 low-head cap screw", "CSK": "ISO 10642 countersunk screw", "HEX": "ISO 4017 hex bolt",
+             "SET": "ISO 4026 set screw, cup point", "TEK": "self-drilling wafer-head screw 10-16", "WOOD": "chipboard screw, countersunk",
+             "ROD": "threaded rod, 2 nuts and washers", "STUD": "levelling foot stud"}
 
 
 def spec(kind, d, L, nut=False, washer=False, std=None):
@@ -135,3 +145,14 @@ def nut(p, d, f, grip):
     h = ISO[f["d"]][7]
     w = 0.5 + (1.6 if f["washer"] else 0.0)
     return _along(p, d, ISO[f["d"]][6] * 0.55, grip + w, grip + w + h)
+
+def main():
+    """Build and show this file's geometry: golf run cnc/parts/fasteners.py."""
+    import importlib
+    def emit(part, name, **kwargs):
+        show(part, name, **kwargs)
+    importlib.import_module('cnc.part_run').run(globals(), emit)
+
+
+if __name__ in ('__main__', '__golf__'):
+    main()
