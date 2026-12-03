@@ -19,7 +19,7 @@ def prepare_assets(package, root=ROOT):
     for name in ('cinema.js', 'worker.js', 'golf_js.js', 'golf_js_bg.wasm', 'golf_js_wasm.js',
                  'LICENSE-golf-APACHE.txt', 'LICENSE-golf-MIT.txt', 'LICENSE-three.txt'):
         shutil.copyfile(source / name, target / name)
-    for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js'):
+    for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js', 'feature-preview.js'):
         shutil.copyfile(ROOT / 'tools/live' / name, target / name)
     return target
 

@@ -56,14 +56,23 @@ geometry without starting a server. To view them, start the adapter above again;
 plain `golf live open` uses the stock UI. Deleted saved versions must be rebuilt.
 The stock `golf live` page alone does not stream `show()` geometry during a run.
 
+The router is modelled with sketch-based features: rectangular and circular
+pads, hollow-section extrusions, revolved lathe profiles, lofts and machining
+cuts. Solid primitive constructors are not used, including for clearance
+envelopes and fasteners. Purchased motor STEP geometry remains imported.
+
 The Build panel fills in an assembly tree and feature history during execution.
 The bottom timeline uses operation icons with status/timing tooltips, horizontal
 scrolling, previous/next buttons, and Left/Right/Home/End keyboard navigation.
 Long histories render only the visible icons. Select a part to filter its
 construction history; selecting an operation shows
-its inputs, source line and timing and isolates its resulting part. **All** restores
-the assembly. Failed operations remain visible. This is an execution history,
-not an editable rollback model; selecting an operation displays the final part.
+the geometry at that step in the viewer. **Changes** keeps previous faces grey,
+highlights additions in green and cut faces in orange, and ghosts removed or
+moved faces. Sketches are lines on a faint grid aligned to their modelling plane.
+**Inputs** shows the geometry used by that operation.
+**All** restores the assembly. Failed operations remain visible. This is an
+execution history, not an editable rollback model. Rebuild older scripts to
+capture these geometry snapshots; older histories retain final-part selection.
 `router.py` and the direct rack preview already capture history. Other root-level
 Golf scripts can opt in with one context manager:
 

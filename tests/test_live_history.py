@@ -2,13 +2,38 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from golf_py import Part, Sketch, Location
+from golf_py import Part, Sketch, Location, Axis, import_transfer
 from cnc.live_preview import LivePreview
 from cnc.live_history import BuildHistory, live_build
 
 
 class LiveHistoryTests(unittest.TestCase):
+    def test_sketch_metadata_preserves_its_rotated_plane(self):
+        from cnc.feature_preview import describe_parts
+        sketch = Sketch.rectangle(20, 10).moved(Location.translation(12, 20, 30) * Location.about(Axis.Y, 90))
+        data = describe_parts([sketch.face()])[0]
+        self.assertEqual(len(data['planes']), 1)
+        plane = data['planes'][0]
+        self.assertAlmostEqual(plane['origin'][0], 12)
+        self.assertAlmostEqual(plane['x'][0], 0)
+        self.assertAlmostEqual(plane['y'][0], 0)
+        self.assertTrue(data['faces'])
+
+    def test_preview_export_failure_does_not_abort_the_design(self):
+        with tempfile.TemporaryDirectory() as directory:
+            history = BuildHistory(LivePreview(directory)).start()
+            try:
+                with patch('golf_py.export_transfer', side_effect=RuntimeError('Display unavailable')):
+                    part = Sketch.rectangle(2, 3).extrude(4)
+                self.assertAlmostEqual(part.volume(), 24)
+                self.assertEqual(history.features[-1]['status'], 'complete')
+                self.assertIsNone(history.features[-1]['geometry'])
+                self.assertIn('Display unavailable', history.features[-1]['geometry_error'])
+            finally:
+                history.finish()
+
     def test_real_operation_lineage_and_no_export_noise(self):
         original = Part.__dict__['cuboid']
         with tempfile.TemporaryDirectory() as directory:
@@ -27,6 +52,11 @@ class LiveHistoryTests(unittest.TestCase):
                 self.assertEqual(data['features'][2]['parents'], [2])
                 self.assertEqual(data['features'][1]['parents'], [1])
                 self.assertEqual(data['parts'][0]['feature'], 3)
+                snapshots = [import_transfer((preview.folder / feature['geometry']).read_bytes()).fork_part(0)
+                             for feature in data['features']]
+                self.assertAlmostEqual(snapshots[0].area(), 200, places=5)
+                self.assertAlmostEqual(snapshots[1].volume(), 600, places=5)
+                self.assertAlmostEqual(snapshots[2].volume(), part.volume(), places=5)
                 self.assertAlmostEqual(part.volume(), 600-3*3.141592653589793, places=5)
             finally:
                 history.finish()
@@ -62,3 +92,4 @@ class LiveHistoryTests(unittest.TestCase):
             self.assertEqual(len(shown), 2)
             self.assertEqual([p['feature'] for p in data['parts']], [1, 3])
             self.assertEqual(data['features'][1]['parents'], [1])
+            self.assertEqual(data['features'][1]['geometry'], data['features'][0]['geometry'])

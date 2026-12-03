@@ -20,7 +20,7 @@ class LiveRouterTests(unittest.TestCase):
                 (source / name).write_text('runtime fixture')
             (source / 'live.js').write_text('unwanted stock conversation UI')
             target = prepare_assets(package, root)
-            for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js'):
+            for name in ('live.html', 'live.css', 'live.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js', 'feature-preview.js'):
                 self.assertEqual((target / name).read_bytes(), (ROOT / 'tools/live' / name).read_bytes())
             self.assertNotIn('conversation-stack', (target / 'live.html').read_text())
             self.assertEqual((target / 'cinema.js').read_text(), 'runtime fixture')

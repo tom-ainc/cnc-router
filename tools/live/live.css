@@ -109,3 +109,8 @@ button:disabled { opacity: .35; cursor: default; }
   /* Keep the panel toggle reachable when the assembly drawer covers the canvas. */
   #viewer-toolbar { position: fixed; top: auto; left: auto; right: 8px; bottom: 94px; z-index: 6; }
 }
+.feature-preview-controls { display: flex; gap: 6px; margin: 10px 0; }
+.feature-preview-button { border: 1px solid #8491a4; border-radius: 5px; padding: 5px 12px; background: transparent; color: inherit; cursor: pointer; }
+.feature-preview-button[aria-pressed="true"] { background: #3264a8; color: white; border-color: #3264a8; }
+.feature-preview-button:disabled { opacity: .45; cursor: default; }
+.feature-preview-message { font-size: 12px; }

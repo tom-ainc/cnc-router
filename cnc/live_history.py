@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from functools import wraps
 import inspect
+import hashlib
 import json
 import math
 import os
@@ -120,6 +121,49 @@ class BuildHistory:
             del frame
         return None
 
+    def _geometry(self, value):
+        """Save immutable operation results before later in-place edits change them."""
+        if not self.preview.enabled:
+            return None
+        from golf_py import Group, export_transfer
+        bodies = []
+        def collect(item):
+            if isinstance(item, self.Sketch):
+                bodies.append(item.face())
+            elif isinstance(item, self.Part):
+                bodies.append(item)
+            elif isinstance(item, (list, tuple)):
+                for child in item:
+                    collect(child)
+        with self.suspended():
+            collect(value)
+            if not bodies:
+                return None
+            group = Group('Operation')
+            for i, body in enumerate(bodies):
+                copy = body.fork()
+                copy.set_name(f'Result {i+1}')
+                copy.set_colour((.42, .65, .86))
+                group = group.with_part(copy)
+            transfer = export_transfer(group)
+        # Identical transfers share an artifact. Files are immutable and
+        # independent of the live manifest, so old selections remain valid.
+        filename = f'feature-{hashlib.sha256(transfer).hexdigest()}.js'
+        path = self.preview.folder / filename
+        if not path.exists():
+            temporary = path.with_suffix('.tmp')
+            temporary.write_bytes(transfer)
+            os.replace(temporary, path)
+        metadata = path.with_suffix('.meta.js')
+        if not metadata.exists():
+            from cnc.feature_preview import describe_parts
+            with self.suspended():
+                description = describe_parts(bodies)
+            temporary = metadata.with_suffix('.tmp')
+            temporary.write_text(json.dumps(description))
+            os.replace(temporary, metadata)
+        return filename
+
     def _wrap(self, cls, name, original):
         try:
             signature = inspect.signature(original)
@@ -158,8 +202,24 @@ class BuildHistory:
                     node.update(status='failed', error=f'{type(error).__name__}: {error}', elapsed=perf_counter()-started)
                     self.revision += 1
                 raise
+            elapsed = perf_counter() - started
+            try:
+                # A fork preserves the exact geometry. Reuse its parent's
+                # artifact instead of re-tessellating an identical body.
+                geometry = (self.features[node['parents'][0]-1].get('geometry')
+                            if cls is self.Part and name == 'fork' and len(node['parents']) == 1 else None)
+                if geometry is None:
+                    geometry = self._geometry(result if result is not None else args[0] if args else None)
+                geometry_error = None
+            except Exception as error:
+                # A display/export failure must not abort a modelling operation.
+                geometry = None
+                geometry_error = str(error)
             with self.lock:
-                node.update(status='complete', elapsed=perf_counter()-started)
+                node.update(status='complete', elapsed=elapsed)
+                node['geometry'] = geometry
+                if geometry_error:
+                    node['geometry_error'] = geometry_error
                 self._remember(result, node['id'])
                 # Native in-place operations return None and advance the receiver's version.
                 if result is None and args:

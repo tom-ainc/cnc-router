@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Local Golf Live viewer. Protocol and render capture adapted from Golf's live.js.
 import { createViewer, createPresenter, applyModelDisplay, applyRender, hasPresentationView } from './cinema.js';
+import { createFeaturePreview } from './feature-preview.js';
 import { startBuildInspector } from './build-inspector.js';
 import { startRouterPreview } from './router-preview-client.js';
 
 const viewport = document.querySelector('#viewport');
 const connection = document.querySelector('#connection');
 const status = document.querySelector('#model-status');
-let viewer, presenter, preview, inspector, state, model, version, rendered, renderedFrame;
+let viewer, presenter, preview, inspector, featurePreview, state, model, version, rendered, renderedFrame;
 let closed = false, generation = 0, stream, timer, refreshTimer, refreshing = false, refreshAgain = false;
 let pending = Promise.resolve(), lastKey, inspectedNames;
 const completed = new Set(), queued = new Set();
@@ -25,12 +26,12 @@ async function event(value) {
 }
 function applyInspection() {
   const activeModels = preview?.active ? preview.models : model ? [model] : [];
-  if (!inspectedNames || !activeModels.length) return;
+  if (!activeModels.length) return;
   const instances = [];
   function walk(node) { for (const child of node.children || []) { if (typeof child.faces === 'function') instances.push(child); walk(child); } }
   activeModels.forEach(walk);
-  const any = instances.some(item => inspectedNames.has(item.name));
-  for (const item of instances) item.style({ visible: !any || inspectedNames.has(item.name) });
+  const any = instances.some(item => inspectedNames?.has(item.name));
+  for (const item of instances) item.style({ visible: featurePreview?.active ? featurePreview.contextNames.has(item.name) : (!any || inspectedNames?.has(item.name)) });
 }
 function enqueue(request) {
   if (!request || request.key === lastKey || queued.has(request.key)) return;
@@ -46,7 +47,7 @@ function enqueue(request) {
       if (!streaming) {
         rendered?.clear(); rendered = undefined;
         const previous = presenter.version;
-        await presenter.present(p, p.version ?? number, {
+        await presenter.present({...p, annotation: undefined}, p.version ?? number, {
           skipFaces: activity?.tool === 'render',
           skipCamera: activity?.tool === 'render' || !hasPresentationView(p),
         });
@@ -227,10 +228,13 @@ try {
     currentVersion: () => state?.current_version, existingModel: () => model,
     onPreview: () => { applyInspection(); connection.textContent = 'Connected · build preview'; connection.classList.remove('error'); },
   });
+  featurePreview = createFeaturePreview({ viewer, onChange: applyInspection });
   inspector = startBuildInspector({ root: document.querySelector('#build-inspector'),
     models: () => preview.active ? preview.models : model ? [model] : [],
     currentVersion: () => state?.current_version, streaming: () => preview.active,
+    previewFeature: files => featurePreview.show(files),
     focus: names => {
+      featurePreview.clear();
       inspectedNames = new Set(names);
       applyInspection();
       const activeModels = preview.active ? preview.models : model ? [model] : [];
@@ -257,7 +261,7 @@ document.addEventListener('visibilitychange', () => event({ action: 'ready', hid
 window.addEventListener('pagehide', () => {
   closed = true; generation++;
   clearTimeout(timer); clearTimeout(refreshTimer); stream?.close();
-  inspector?.dispose(); preview?.dispose(); presenter?.dispose(); viewer?.dispose();
+  featurePreview?.clear(); inspector?.dispose(); preview?.dispose(); presenter?.dispose(); viewer?.dispose();
 });
 window.live = { viewer, get state() { return state; }, get model() { return model; },
   get version() { return version; }, get pending() { return pending; } };

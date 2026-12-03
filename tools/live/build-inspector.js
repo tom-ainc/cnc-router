@@ -24,7 +24,7 @@ export function assemblyTree(parts) {
   }
   return root;
 }
-export function startBuildInspector({ root, models, currentVersion, streaming, focus }) {
+export function startBuildInspector({ root, models, currentVersion, streaming, focus, previewFeature = async () => {} }) {
   const tree = root.querySelector('#assembly-tree');
   const list = document.querySelector('#feature-list');
   const previous = document.querySelector('#feature-previous');
@@ -36,6 +36,7 @@ export function startBuildInspector({ root, models, currentVersion, streaming, f
   const filter = root.querySelector('#build-search');
   const heading = root.querySelector('#history-heading');
   let shownFeatures = [];
+  let featureMode = 'result', previewMessage = '', previewSerial = 0;
   const rows = new Map();
   const pitch = 41;
   const track = document.createElement('span'); track.className = 'timeline-track'; track.setAttribute('aria-hidden', 'true'); list.append(track);
@@ -46,7 +47,7 @@ export function startBuildInspector({ root, models, currentVersion, streaming, f
     const el = document.createElement('button'); el.type = 'button'; el.textContent = text;
     el.className = className; el.addEventListener('click', action); return el;
   }
-  function focusNames(names) { if (names.length) focus(names); }
+  function focusNames(names) { previewSerial++; focus(names); }
   function render() {
     if (!data) return;
     const query = filter.value.trim().toLowerCase();
@@ -142,17 +143,48 @@ export function startBuildInspector({ root, models, currentVersion, streaming, f
     }
     const title = document.createElement('strong'); title.textContent = feature.operation;
     const source = document.createElement('p'); source.textContent = feature.source ? `${feature.source.file}:${feature.source.line}` : 'Source unavailable';
-    const inputs = document.createElement('pre'); inputs.textContent = JSON.stringify(Object.keys(feature.parameters || {}).length ? feature.parameters : feature.arguments, null, 2);
-    info.append(title, source, inputs);
+    info.append(title, source);
+    const controls = document.createElement('div'); controls.className = 'feature-preview-controls';
+    for (const [mode, label] of [['result', 'Changes'], ['inputs', 'Inputs']]) {
+      const control = button(label, () => { featureMode = mode; showFeature(); }, 'feature-preview-button');
+      control.setAttribute('aria-pressed', String(featureMode === mode));
+      control.disabled = mode === 'inputs' && !feature.parents.length;
+      controls.append(control);
+    }
+    const message = document.createElement('p'); message.className = 'feature-preview-message';
+    message.textContent = previewMessage;
+    info.append(controls, message);
     if (feature.error) { const error = document.createElement('p'); error.className = 'error'; error.textContent = feature.error; info.append(error); }
     if (move) {
       const affected = data.parts.filter(p => ancestors(data.features, p.feature).has(feature.id)).map(p => p.name);
-      focusNames(selectedPart && affected.includes(selectedPart) ? [selectedPart] : affected);
+      const inputs = feature.parents.map(id => data.features.find(f => f.id === id)).filter(Boolean);
+      const nodes = featureMode === 'inputs' ? inputs : [feature];
+      const bodyOperation = node => node.geometry && !/^Sketch\.(?!extrude|revolve|sweep|face)/.test(node.operation);
+      const context = shownFeatures.filter(node => node.id < feature.id && bodyOperation(node)).at(-1);
+      const files = nodes.map(node => node.geometry).filter(Boolean);
+      const lineage = ancestors(data.features,feature.id);
+      const ticket = ++previewSerial;
+      if (files.length) {
+        previewMessage = 'Loading operation geometry…'; message.textContent = previewMessage;
+        previewFeature({feature, inputs, context, mode:featureMode, contextNames:data.parts.filter(part=>part.feature < feature.id && !lineage.has(part.feature)).map(part=>part.name)}).then(() => {
+          if (ticket !== previewSerial) return;
+          previewMessage = featureMode === 'inputs' ? 'Showing operation inputs' : 'Grey: previous geometry · green: added/changed · orange: cut or removed';
+          if (files.length < nodes.length) previewMessage += ' · some inputs unavailable';
+          showFeature(false);
+        }).catch(error => {
+          if (ticket !== previewSerial) return;
+          previewMessage = error.message; showFeature(false);
+        });
+      } else {
+        focusNames(selectedPart && affected.includes(selectedPart) ? [selectedPart] : affected);
+        previewMessage = feature.geometry_error || 'No geometry recorded for this step. Rebuild the script to capture operation previews.';
+        message.textContent = previewMessage;
+      }
     }
   }
   root.querySelector('#history-all').addEventListener('click', () => { selectedPart = selectedFeature = undefined; focusNames(data?.parts.map(p => p.name) || []); render(); });
   function selectFeature(id) {
-    selectedFeature = id; showFeature(); render();
+    selectedFeature = id; featureMode = 'result'; showFeature(); render();
     revealFeature(id);
   }
   previous.addEventListener('click', () => {
@@ -187,7 +219,7 @@ export function startBuildInspector({ root, models, currentVersion, streaming, f
       const next = matches ? snapshot : { run: `model:${currentVersion()}`, revision: [...names].join('|'), status: 'Saved model · history unavailable', features: [], parts: [...names].map(name => ({name, assembly:'Assembly'})) };
       const nextKey = `${next.run}:${next.revision}`;
       if (nextKey !== key) {
-        if (data?.run !== next.run) { selectedPart = selectedFeature = undefined; expanded.clear(); }
+        if (data?.run !== next.run) { selectedPart = selectedFeature = undefined; expanded.clear(); focusNames([]); }
         data = next; key = nextKey; render();
       }
     } catch (error) { summary.textContent = `History: ${error.message}`; }
