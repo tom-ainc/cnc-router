@@ -1,6 +1,6 @@
 """Start Golf Live with incremental router geometry: uv run python tools/live_router.py."""
-import os
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,11 +14,9 @@ def prepare_assets(package, root=ROOT):
     source = Path(package) / 'live'
     target = root / 'golf_out/live-assets'
     target.mkdir(parents=True, exist_ok=True)
-    # Keep the editable page in this repository. Only Cinema's pinned runtime
-    # and its licences come from the installed Golf package.
-    for name in ('cinema.js', 'worker.js', 'golf_js.js', 'golf_js_bg.wasm', 'golf_js_wasm.js',
-                 'LICENSE-golf-APACHE.txt', 'LICENSE-golf-MIT.txt', 'LICENSE-three.txt'):
-        shutil.copyfile(source / name, target / name)
+    # Keep the complete installed runtime: new Golf releases also require stage
+    # and component assets before accepting a custom asset root. Overlay our UI.
+    shutil.copytree(source, target, dirs_exist_ok=True)
     for name in ('live.html', 'live.css', 'live.js', 'script-tabs.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js', 'feature-preview.js', 'assembly-tree.js', 'history-state.js', 'operation-panel.js', 'camera-motion.js'):
         shutil.copyfile(ROOT / 'tools/live' / name, target / name)
     seed_script_runs(root, target / 'router-preview')
@@ -86,8 +84,8 @@ def wait_until_stopped(binary, root=ROOT, timeout=10):
         try:
             if not live_status(binary, root).get('running'):
                 return
-        except subprocess.TimeoutExpired:
-            pass  # A server that is shutting down may not answer yet.
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            pass  # During shutdown the old command route may fail before status settles.
         time.sleep(.1)
     raise SystemExit('Golf Live is still running after the stop request; check golf live status.')
 
@@ -108,11 +106,13 @@ def main():
         subprocess.run([binary, '--project', str(ROOT), 'live', 'stop'], check=True)
         # stop acknowledges before the listener has released its lock.
         wait_until_stopped(binary)
-    env = os.environ.copy()
-    env['GOLF_LIVE_ASSETS'] = str(assets)
+    os.environ['GOLF_LIVE_ASSETS'] = str(assets)
+    # Dev overrides cover only stock filenames; the base root must also contain
+    # our extra modules and streamed preview files. Select the custom full page.
+    # Select the full-page route so it serves our live.html.
     # Use the Python launcher so the worker receives its matching PYTHONPATH.
-    os.environ.update(env)
-    sys.argv = ['golf', '--project', str(ROOT), '--timeout-script', '1800', 'live', 'open']
+    sys.argv = ['golf', '--project', str(ROOT), '--timeout-script', '1800',
+                'live', 'open', '--dev-assets', str(assets), '--full']
     from design_once import main as golf_main
     golf_main()
 

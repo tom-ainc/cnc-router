@@ -4,36 +4,36 @@ requires-python = "==3.13.*"
 
 [[package]]
 name = "design-once"
-version = "0.1.0.dev20261201013705"
-source = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once-0.1.0.dev20261201013705-py3-none-any.whl" }
+version = "0.1.0.dev20261203064723"
+source = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once-0.1.0.dev20261203064723-py3-none-any.whl" }
 dependencies = [
     { name = "design-once-linux-x86-64-gnu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "design-once-win32-x64-msvc", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'" },
 ]
 wheels = [
-    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once-0.1.0.dev20261201013705-py3-none-any.whl", hash = "sha256:3efb32a557d78790e6a2be0b8d61a0e807b55ba9eecd887cdc41b468ff1a53b6" },
+    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once-0.1.0.dev20261203064723-py3-none-any.whl", hash = "sha256:d50cc3587b8fbbad51d5d8cc1d2560a845d3720793a5193bfece1f6d3829fab9" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "design-once-linux-x86-64-gnu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once_linux_x86_64_gnu-0.1.0.dev20261201013705-py3-none-manylinux_2_34_x86_64.whl" },
-    { name = "design-once-win32-x64-msvc", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once_win32_x64_msvc-0.1.0.dev20261201013705-py3-none-win_amd64.whl" },
+    { name = "design-once-linux-x86-64-gnu", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once_linux_x86_64_gnu-0.1.0.dev20261203064723-py3-none-manylinux_2_34_x86_64.whl" },
+    { name = "design-once-win32-x64-msvc", marker = "platform_machine == 'AMD64' and sys_platform == 'win32'", url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once_win32_x64_msvc-0.1.0.dev20261203064723-py3-none-win_amd64.whl" },
 ]
 
 [[package]]
 name = "design-once-linux-x86-64-gnu"
-version = "0.1.0.dev20261201013705"
-source = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once_linux_x86_64_gnu-0.1.0.dev20261201013705-py3-none-manylinux_2_34_x86_64.whl" }
+version = "0.1.0.dev20261203064723"
+source = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once_linux_x86_64_gnu-0.1.0.dev20261203064723-py3-none-manylinux_2_34_x86_64.whl" }
 wheels = [
-    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once_linux_x86_64_gnu-0.1.0.dev20261201013705-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:1bcdf12d1117a8635c77f744d7f56462400026406905d0cf5514ca69f182036f" },
+    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once_linux_x86_64_gnu-0.1.0.dev20261203064723-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:812e6baf3e1729985fe55c98105a13324ea2e2d9dff48d492b425d05fffb705e" },
 ]
 
 [[package]]
 name = "design-once-win32-x64-msvc"
-version = "0.1.0.dev20261201013705"
-source = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once_win32_x64_msvc-0.1.0.dev20261201013705-py3-none-win_amd64.whl" }
+version = "0.1.0.dev20261203064723"
+source = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once_win32_x64_msvc-0.1.0.dev20261203064723-py3-none-win_amd64.whl" }
 wheels = [
-    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once_win32_x64_msvc-0.1.0.dev20261201013705-py3-none-win_amd64.whl", hash = "sha256:28b9487c3a3e8dc170648d1f6b8916eecd5cbf989cd192dbd80236482771257e" },
+    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once_win32_x64_msvc-0.1.0.dev20261203064723-py3-none-win_amd64.whl", hash = "sha256:9b9e5dde2cbde7f6341df14d180d2a5bbe874b80831f7ab5e13cdc4174c13384" },
 ]
 
 [[package]]
@@ -45,4 +45,4 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "design-once", url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261201013705/design_once-0.1.0.dev20261201013705-py3-none-any.whl" }]
+requires-dist = [{ name = "design-once", url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once-0.1.0.dev20261203064723-py3-none-any.whl" }]

@@ -50,3 +50,9 @@ Thumbs.db
 /page/viewer_data.json
 /page/systems.json
 /systems.json
+
+# Generated Golf guidance state and reproduction renders
+/.golf/guidance-prepared
+/.golf/guidance.lock
+/tools/golf_repros/**/pinion.png
+/tools/golf_repros/pinion.png

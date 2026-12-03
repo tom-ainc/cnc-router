@@ -2,7 +2,7 @@
 
 The Python tools use [uv](https://docs.astral.sh/uv/) and a pinned Golf nightly
 with the collision and system simulation APIs. The current release is
-`0.1.0.dev20261201013705`. Run commands from the repository root. uv creates
+`0.1.0.dev20261203064723`. Run commands from the repository root. uv creates
 `.venv` and installs the locked dependencies automatically; no global Golf
 installation or manual `PYTHONPATH` is needed.
 
@@ -40,7 +40,7 @@ uv run python tools/live_router.py
 
 Then run `uv run golf run router.py --no-preview --timeout-script 1800` in another
 terminal. The viewer-only page source lives in `tools/live/` (HTML, CSS and JS),
-with no thread/chat panel. The launcher uses `GOLF_LIVE_ASSETS` to serve it;
+with no thread/chat panel. The launcher uses `live open --dev-assets ... --full` to serve it;
 installed Golf files are unchanged. It restarts an idle Live server and prints
 its URL. Use that URL (reload an already open page after restarting).
 
