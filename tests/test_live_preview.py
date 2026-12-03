@@ -10,6 +10,24 @@ from cnc.live_preview import LivePreview
 
 
 class LivePreviewTests(unittest.TestCase):
+    def test_script_runs_keep_independent_snapshots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = LivePreview(root, script=root/'router.py')
+            home.publish('Bed', [('bed', Part.cuboid(2,2,2), (.5,.5,.5))])
+            home.finish('complete')
+            saved = (home.folder/f'state-{home.run}.js').read_bytes()
+            component = LivePreview(root, script=root/'cnc/parts/rope.py', components=['rope'], assembly_update=True)
+            self.assertEqual((home.folder/f'state-{home.run}.js').read_bytes(), saved)
+            runs = {r['script']:r for r in json.loads((home.folder/'runs.js').read_text())['runs']}
+            self.assertEqual(set(runs), {'router.py','cnc/parts/rope.py'})
+            self.assertEqual(runs['router.py']['status'], 'complete')
+            self.assertEqual(runs['cnc/parts/rope.py']['status'], 'in progress')
+            self.assertEqual(runs['cnc/parts/rope.py']['components'], ['rope'])
+            component.finish('failed: test')
+            runs = json.loads((home.folder/'runs.js').read_text())['runs']
+            self.assertEqual(next(r for r in runs if r['script'].endswith('rope.py'))['status'],'failed: test')
+
     def test_each_assembly_closes_previous_thread_and_opens_named_view(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

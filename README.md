@@ -107,6 +107,20 @@ scope, including calls in imported helpers. Native queries and rendering/export
 internals are excluded. Capture restores native methods when the scope exits.
 History is generated in `golf_out` alongside the streamed geometry.
 
+The rope definition is directly runnable: `golf run cnc/parts/rope.py` rebuilds
+the swept rope and replaces `gantry_frame.rope` in the latest saved router
+assembly. Other components retain their geometry, colours and grouping. The
+definition uses the same world placement as the full router build. If no router
+has been saved yet, it shows the rope alone.
+
+Component definitions can use `cnc.live_update.update_components(globals(),
+{"component.name"}, root=repo_root)` and call `show()` for each declared
+replacement. Successful component updates become the base for subsequent ones;
+unrelated standalone runs do not replace that base. Histories are archived per
+version so subsequent updates retain the other components' recorded features.
+Older saved versions without an archive retain their geometry; rebuilding the
+router records their history again.
+
 Open the URL printed by the server for the viewer. Simulation runs in Python/Golf;
 its regression tests use frozen legacy reference data and do not require Node.
 Node is only needed for the JavaScript UI tests.

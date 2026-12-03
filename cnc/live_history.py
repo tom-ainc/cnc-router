@@ -286,12 +286,15 @@ class BuildHistory:
                     return
                 data = json.dumps(dict(run=self.preview.run, revision=self.revision, status=self.status,
                                        baseline_version=self.preview.baseline, version=self.version, features=self.features,
-                                       parts=list(self.parts.values())))
+                                       parts=list(self.parts.values()), script=self.preview.script, components=self.preview.components))
                 revision = self.revision
             target = self.preview.folder / 'history.js'
             temp = target.with_suffix('.tmp')
             temp.write_text(data)
             os.replace(temp, target)
+            run_target = self.preview.folder / f'history-{self.preview.run}.js'
+            temp.write_text(data)
+            os.replace(temp, run_target)
             self.written = revision
 
     def finish(self, error=None):
@@ -305,18 +308,25 @@ class BuildHistory:
             self.status = 'failed' if error else 'complete'
             self.revision += 1
         self.flush()
+        if not error and self.preview.enabled and self.version is not None:
+            archive = self.preview.folder / f'history-v{self.version}.json'
+            archive.write_bytes((self.preview.folder / 'history.js').read_bytes())
         self.sketches.clear()
         self.preview.history = None
         _ACTIVE_HISTORY.reset(self.active_token)
 
 
 @contextmanager
-def live_build(scope, root=None):
+def live_build(scope, root=None, *, previous_history=None, components=None, assembly_update=False):
     """Capture operations and stream show() calls; imported modules remain ordinary Golf code."""
     from cnc.live_preview import LivePreview
     root = Path(root or Path(scope['__file__']).resolve().parent)
-    preview = LivePreview(root)
-    history = BuildHistory(preview).start()
+    preview = LivePreview(root, script=scope.get('__file__'), components=components, assembly_update=assembly_update)
+    history = BuildHistory(preview)
+    if previous_history:
+        history.features = previous_history.get('features', [])
+        history.parts = {p['name']: p for p in previous_history.get('parts', [])}
+    history.start()
     original_show = scope['show']
     def show(part, name=None, **kwargs):
         result = original_show(part, name, **kwargs)

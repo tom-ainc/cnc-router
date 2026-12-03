@@ -1,5 +1,6 @@
 """Every detailed part as an item (name, part, material, kind, note, group), with its colour and mass."""
 from cnc.parts import detail as D
+from cnc.parts.rope import rope_path, rope_part
 from cnc.parts import electrical as EL
 from cnc.params import M_KG, M_SPINDLE_KG
 from cnc.geometry.bed import CHAIN_SPECS
@@ -37,8 +38,8 @@ _add("Pop-up pins", lambda: EL.popup_pins(namespace()))
 _add("Cable ducts", lambda: EL.ducts(namespace()))
 _add("World ducts", lambda: EL.world_ducts(namespace()))
 _add("Machine wiring", lambda: EL.machine_side(namespace(), items))
-ROPE_PTS = D.rope_path(namespace(), REF[0], REF[1])
-_add("Counterweight rope", lambda: [D.item("gantry_frame.rope", D.rope_part(ROPE_PTS), "steel", "bought",
+ROPE_PTS = rope_path(namespace(), REF[0], REF[1])
+_add("Counterweight rope", lambda: [D.item("gantry_frame.rope", rope_part(ROPE_PTS), "steel", "bought",
                     "5 mm 7x19 galvanised wire rope: swaged stop at the carriage anchor, swaged eye over the dead-end bolt", "x")])
 # All later drilling (including sensor mounts) is now complete.
 for _label, _batch in _deferred:

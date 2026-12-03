@@ -9,12 +9,16 @@ from contextlib import nullcontext
 
 
 class LivePreview:
-    def __init__(self, root, *, enabled=True):
+    def __init__(self, root, *, enabled=True, script=None, components=None, assembly_update=False):
         self.root = Path(root).resolve()
         self.assemblies = []
         self.history = None
         self.folder = Path(root) / 'golf_out/live-assets/router-preview'
         self.enabled = enabled
+        path = Path(script or self.root / 'router.py').resolve()
+        self.script = str(path.relative_to(self.root)) if path.is_relative_to(self.root) else str(path)
+        self.components = components
+        self.assembly_update = assembly_update or self.script == 'router.py'
         if enabled and not (self.folder.parent / 'router-preview-client.js').exists():
             # golf_out is disposable. A previous launcher invocation is not a
             # prerequisite for exporting geometry or creating assembly threads.
@@ -28,26 +32,41 @@ class LivePreview:
         self.chunks = []
         self.count = 0
         try:
-            self.baseline = json.loads((Path(root) / 'golf_project.json').read_text()).get('current')
+            project = json.loads((Path(root) / 'golf_project.json').read_text())
+            self.baseline = project.get('current')
+            self.version = project.get('next', 1)-1 or None
         except (OSError, ValueError):
             self.baseline = None
+            self.version = None
         self.status = 'in progress'
         if self.enabled:
             self.folder.mkdir(parents=True, exist_ok=True)
             self._state('Building router')
 
     def _state(self, label):
-        data = dict(run=self.run, chunks=self.chunks, assemblies=self.assemblies, parts=self.count, label=label, baseline_version=self.baseline, status=self.status)
+        data = dict(run=self.run, chunks=self.chunks, assemblies=self.assemblies, parts=self.count, label=label, baseline_version=self.baseline, status=self.status,
+                    script=self.script, version=self.version, components=self.components, assembly_update=self.assembly_update)
         temp = self.folder / (self.run + '.tmp')
         temp.write_text(json.dumps(data))
         os.replace(temp, self.folder / 'state.js')
+        temp.write_text(json.dumps(data))
+        os.replace(temp, self.folder / f'state-{self.run}.js')
+        catalog = self.folder / 'runs.js'
+        try:
+            runs = json.loads(catalog.read_text())['runs']
+        except (OSError, ValueError, KeyError):
+            runs = []
+        runs = [r for r in runs if r['script'] != self.script]
+        runs.append({k: data[k] for k in ('run','script','version','baseline_version','status','components','assembly_update')})
+        temp.write_text(json.dumps(dict(runs=runs)))
+        os.replace(temp, catalog)
 
     def finish(self, status):
         if self.enabled:
             self.status = status
             self._state('Router')
 
-    def publish(self, label, parts):
+    def publish(self, label, parts, *, bind_history=True, announce=True):
         if not self.enabled or not parts:
             return
         from golf_py import Group, export_transfer
@@ -76,7 +95,7 @@ class LivePreview:
             self.chunks.append(name)
             self.count += len(batch)
 
-        if self.history:
+        if self.history and bind_history:
             for name, part, _ in parts:
                 self.history.bind(label, name, part)
         with self.history.suspended() if self.history else nullcontext():
@@ -90,7 +109,7 @@ class LivePreview:
         assembly['parts'].extend(names)
         assembly['chunks'].extend(self.chunks[first_chunk:])
         self._state(label)
-        if first:
+        if first and announce:
             self._thread(label, names)
 
     def _thread(self, label, names):

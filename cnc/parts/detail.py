@@ -1075,31 +1075,6 @@ def counterweight_assembly(g, xs, ys):
 
 
 
-def rope_path(g, xs, ys):
-    """The counterweight rope, carriage anchor to dead end, as points tagged with the group each one moves with."""
-    c1 = xs - g["SP_OFF"]
-    R = g["SHEAVE_D"] / 2
-    sx, sy, sz = c1 + g["ROPE_X"] - R, g["SHEAVE_Y"], g["SHEAVE_Z"]
-    top = g["CW_TOP_HI"] - (ys - g["Y_WORK"][0]) / g["REEVE"]
-    yc, zc = top - g["CW_SHEAVE"] + 62, sz + R
-    pts = [((c1 + g["ROPE_X"], ys + 20, sz), "xy")]
-    pts += [((sx + R * math.cos(math.radians(a)), sy + R * math.sin(math.radians(a)), sz), "x") for a in range(0, 181, 15)]
-    pts += [((sx - R, yc - R * math.sin(math.radians(a)), zc - R * math.cos(math.radians(a))), "cw") for a in range(0, 181, 15)]
-    pts += [((sx - R, g["Y_RT"] + 40 - 25, zc + R), "x")]
-    return pts
-
-
-def rope_part(pts, r=2.5):
-    segs = []
-    for (a, _), (b, _) in zip(pts, pts[1:]):
-        L = math.dist(a, b)
-        if L < 0.5:
-            continue
-        d = tuple((b[i] - a[i]) / L for i in range(3))
-        segs.append(FA._along(a, d, r, 0.05, L - 0.05))
-    return fuse(segs)
-
-
 def levelling_foot(cx, cy, top, h, pad_d=78.0):
     """Turned pad, lock nut envelope and stud as one axial section."""
     return P.turned([(0,.01),(pad_d/2,.01),(pad_d/2,8),(13.5,8),
