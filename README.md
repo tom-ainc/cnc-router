@@ -138,10 +138,13 @@ scope, including calls in imported helpers. Native queries and rendering/export
 internals are excluded. Capture restores native methods when the scope exits.
 History is generated in `golf_out` alongside the streamed geometry.
 
-The Live sidebar has one tab per executed Python file. `router.py` is Home and
-shows the latest complete assembly, including component replacements. Other
-scripts sit in a collapsible list beneath it. A new `golf run` selects its tab,
-shows a spinner and build phase, and streams geometry and feature history there.
+The Live page has a tab bar across the top. `router.py` is Home and shows the
+latest complete assembly, including component replacements. Other scripts live
+in the dropdown. A new `golf run` promotes its script into the bar with a spinner
+and build phase, without changing the selected tab. It stays there after the run
+and across refreshes until you visit it and close it with ×. Closing returns it
+to the dropdown; a later run promotes it again. Geometry and feature history
+stream into the script's tab.
 Component tabs show the regenerated parts; each tab keeps its own model/history
 snapshot and camera. The selected script is stored in the URL fragment so it
 survives refresh. Failed runs remain visible with a failure indicator and retain

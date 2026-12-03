@@ -19,7 +19,7 @@ button:focus-visible { outline: 2px solid #3269ac; outline-offset: 2px; }
 }
 @media (max-width: 480px) { footer { gap: 8px; font-size: 11px; } }
 
-#workspace { display: flex; flex: 1; min-height: 0; }
+#workspace { display: flex; flex: 1; min-height: 0; position: relative; }
 #viewport { min-width: 0; }
 #build-inspector { width: 310px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid #cbd2dc; }
 #build-inspector header { padding: 12px; display: grid; gap: 5px; }
@@ -188,13 +188,19 @@ button:disabled { opacity: .35; cursor: default; }
   .operation-fields fieldset { border-color:#485b70; }
 }
 
-/* The design is Home; component files are nested tabs, independent of threads. */
-#script-tabs { border-bottom: 1px solid #cbd2dc; padding: 7px 6px; max-height: 32vh; overflow: auto; flex-shrink: 0; }
-.script-home { display: flex; align-items: center; }
-.script-disclosure { width: 25px; padding: 6px 2px; border: 0; flex-shrink: 0; }
+/* Running scripts become persistent tabs beside Home; the rest stay in the menu. */
+#script-tabs { position: relative; z-index: 10; border-bottom: 1px solid #cbd2dc; background: #e9edf2; flex-shrink: 0; }
+.script-home { display: flex; align-items: center; gap: 4px; height: 45px; padding: 5px 8px; overflow-x: auto; scrollbar-width: thin; }
+.script-home > .script-tab { width: auto; flex: 0 0 auto; }
+.script-promoted { display: flex; align-items: center; flex: 0 0 auto; max-width: 300px; min-width: 0; border-left: 1px solid #cbd2dc; padding-left: 4px; }
+.script-promoted .script-tab { flex: 1; }
+.script-close { border: 0; background: transparent; padding: 5px 8px; font-size: 18px; flex-shrink: 0; }
+.script-close:disabled { opacity: .3; cursor: default; }
+.script-disclosure { width: 30px; padding: 6px 2px; border: 0; flex-shrink: 0; }
 .script-tab { display: flex; align-items: center; gap: 7px; text-align: left; width: 100%; min-width: 0; border: 0; border-radius: 5px; padding: 8px; }
 .script-tab[aria-selected="true"] { background: #d5e6ff; color: #163e74; }
-.script-children { margin-left: 18px; padding-left: 6px; border-left: 1px solid #cbd2dc; }
+.script-children { position: absolute; top: 100%; left: 8px; width: min(360px, calc(100vw - 16px)); max-height: 50vh; overflow-y: auto; padding: 6px; background: #f5f7fa; border: 1px solid #cbd2dc; border-radius: 6px; box-shadow: 0 8px 24px #0003; }
+.script-children:empty::after { content: 'No other scripts'; display: block; padding: 8px; opacity: .65; }
 .script-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .script-phase { font-size: 10px; margin-left: auto; opacity: .75; white-space: nowrap; }
 .script-state { width: 14px; height: 14px; display: inline-grid; place-items: center; flex-shrink: 0; }
@@ -202,7 +208,9 @@ button:disabled { opacity: .35; cursor: default; }
 .script-state.failed { color: #b12e2e; font-weight: bold; }
 @keyframes script-spin { to { transform: rotate(360deg); } }
 @media (prefers-color-scheme: dark) {
-  #script-tabs, .script-children { border-color: #485363; }
+  #script-tabs, .script-children, .script-promoted { border-color: #485363; }
+  #script-tabs { background: #202733; }
+  .script-children { background: #171c24; }
   .script-tab[aria-selected="true"] { background: #243e60; color: #d7e9ff; }
   .script-state.running { border-color: #526782; border-top-color: #9ac7ff; }
   .script-state.failed { color: #ff9696; }
