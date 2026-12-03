@@ -204,20 +204,6 @@ def c_belt(centres, pds, width=15.0, t=3.6):
 
 
 
-def c_pinion(pcd, m, face, bore=14.0, teeth=20):
-    """Helical pinion on +z from 0: trapezoid teeth (tip pcd/2 + m, root pcd/2 - 1.25 m), hub above, bore."""
-    tip, root = pcd / 2 + m, pcd / 2 - 1.25 * m
-    pts = []
-    for i in range(teeth):
-        a0 = 2 * math.pi * i / teeth
-        da = 2 * math.pi / teeth
-        for frac, r in ((0.0, root), (0.18, root), (0.32, tip), (0.68, tip), (0.82, root)):
-            a = a0 + frac * da
-            pts.append((r * math.cos(a), r * math.sin(a)))
-    p = (Sketch.polygon(pts) - Sketch.circle(bore / 2)).extrude(face)
-    return drill(p, "+x", [(root - 0.3, 0, face / 2)], 2.1)
-
-
 def c_holder(tool_d=12.0, stick=55.0):
     """ISO30 holder with ER32 nut and cutter, nose (gauge line) at z = 0, taper up (+z), cutter down."""
     holder = turned_profile([
@@ -263,6 +249,7 @@ try:
     from cnc.parts import fasteners as FA
     from cnc.geometry import profiles as P
     from cnc.parts.progress import ready
+    from cnc.parts.pinion import c_pinion, drive_pinion, pinion_location
 except ModuleNotFoundError as error:
     if error.name != 'cnc':
         raise
@@ -274,6 +261,8 @@ except ModuleNotFoundError as error:
     FA = importlib.import_module('cnc.parts.fasteners')
     P = importlib.import_module('cnc.geometry.profiles')
     ready = importlib.import_module('cnc.parts.progress').ready
+    pinion_module = importlib.import_module('cnc.parts.pinion')
+    c_pinion, drive_pinion, pinion_location = pinion_module.c_pinion, pinion_module.drive_pinion, pinion_module.pinion_location
 
 JOINTS = []     # dict(name, step, parts (head side first; the last takes the thread unless there is a nut), f, pts, dir, grip, hole, into)
 WELDS = []      # dict(name, step, a, b, how)
@@ -625,11 +614,9 @@ def gantry_assembly(g, xs):
     for nm, (y, sgn, L_) in drives.items():
         xp, yp = L_["xp"], L_["yp"]
         D = f"gantry_drives.x_"
-        pin = c_pinion(g["X_PINION_PCD"], g["M_GEAR"], pf, bore=15.0)
-        pin = P.extrude(P.annulus(0,0,12,7.5),'z',-10,.01, target=pin, operation='join')
-        pin = drill(pin, "+y", [(0, 12.0, -5.0)], 2.1)
-        pin_loc = Location.translation(xp, yp, zp - pf / 2) * Location.about(Axis.Z, 0 if sgn < 0 else 180) * Location.about(Axis.Z, 180)
-        out.append(item(f"{D}pinion_{nm}", pin.placed_at([pin_loc])[0], "steel", "bought", "helical pinion m1.5 20T, 19.5 deg, bored 15, hub with set screw on a flat", G))
+        pin_loc = pinion_location(g, xp, yp, sgn)
+        pin = drive_pinion(g, xp, yp, sgn)
+        out.append(item(f"{D}pinion_{nm}", pin, "steel", "bought", "involute helical pinion m1.5 20T, 19.5 deg, bored 15, hub with set screw on a flat", G))
         screw(f"{D}pinion_{nm}_set", "D0" + ("1" if nm == "bottom" else "2"), [f"{D}pinion_{nm}"], "SET", 5,
               [tp(pin_loc, (0, 12.0, -5.0))], tv(pin_loc, (0, -1, 0)), grip=0.0, L=4, into="steel")
         hz1 = BLK_Z - 0.5

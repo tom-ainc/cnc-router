@@ -121,6 +121,13 @@ version so subsequent updates retain the other components' recorded features.
 Older saved versions without an archive retain their geometry; rebuilding the
 router records their history again.
 
+`golf run cnc/parts/pinion.py` similarly regenerates both X-drive pinions in
+place. Their sampled involute profiles use the rack's normal module and pressure
+angle, opposite helix hands on the two drives, and a tooth phase derived from
+the rack's global origin and face height. The model includes 0.08 mm transverse
+backlash. Meshing tests check both hands through a full tooth pitch and verify
+that an intentionally incorrect half-tooth phase collides.
+
 Open the URL printed by the server for the viewer. Simulation runs in Python/Golf;
 its regression tests use frozen legacy reference data and do not require Node.
 Node is only needed for the JavaScript UI tests.
