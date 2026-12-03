@@ -1,5 +1,6 @@
 """Live modelling history. Wrap any Golf script in ``with live_build(globals()):``."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import wraps
 import inspect
 import hashlib
@@ -23,6 +24,27 @@ trapezoid from_curves face extrude extrude_along extrude_both_ways extrude_open 
 revolve revolve_about revolve_open sweep sweep_open sweep_translated moved placed_at placed_on
 translated rotated aligned offset fillet_corners cut cut_all fuse fuse_all intersect split
 __add__ __sub__ __and__'''.split()
+
+
+_ACTIVE_HISTORY = ContextVar('router_build_history', default=None)
+
+
+def feature_operation(operation):
+    """Record a compound modeling helper as one operation, retaining native parts."""
+    owner, name = operation.split('.', 1)
+    if owner not in ('Part', 'Sketch'):
+        raise ValueError(f'Unknown feature owner: {owner}')
+
+    def decorate(function):
+        @wraps(function)
+        def call(*args, **kwargs):
+            history = _ACTIVE_HISTORY.get()
+            if history is None:
+                return function(*args, **kwargs)
+            cls = history.Part if owner == 'Part' else history.Sketch
+            return history._wrap(cls, name, function)(*args, **kwargs)
+        return call
+    return decorate
 
 
 class BuildHistory:
@@ -232,6 +254,7 @@ class BuildHistory:
         from golf_py import Part, Sketch
         self.Part, self.Sketch = Part, Sketch
         self.preview.history = self
+        self.active_token = _ACTIVE_HISTORY.set(self)
         for cls, names in ((Part, PART_OPERATIONS), (Sketch, SKETCH_OPERATIONS)):
             for name in names:
                 if name not in cls.__dict__:
@@ -284,6 +307,7 @@ class BuildHistory:
         self.flush()
         self.sketches.clear()
         self.preview.history = None
+        _ACTIVE_HISTORY.reset(self.active_token)
 
 
 @contextmanager

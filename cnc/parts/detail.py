@@ -15,14 +15,14 @@ DENS = {"steel": 7.85, "6061": 2.70, "MDF": 0.75, "UHMW": 0.94, "cast iron": 7.2
 
 
 # ------------------------------------------------------------------ geometry helpers
-def box(x0, x1, y0, y1, z0, z1):
+def box(x0, x1, y0, y1, z0, z1, *, target=None, operation='new'):
     """Pad a rectangular sketch from its lower datum plane."""
     profile = Sketch.rectangle(x1 - x0, y1 - y0).moved(
         Location.translation((x0 + x1) / 2, (y0 + y1) / 2, z0))
-    return profile.extrude(z1 - z0)
+    return P.pad(profile, z1 - z0, target=target, operation=operation)
 
 
-def cyl(axis, c, r, a0, a1):
+def cyl(axis, c, r, a0, a1, *, target=None, operation='new'):
     """Pad a circular end-face sketch along the requested machine axis."""
     if axis == 'x':
         plane = Location.translation(a0, c[1], c[2]) * Location.about(Axis.Y, 90)
@@ -30,7 +30,7 @@ def cyl(axis, c, r, a0, a1):
         plane = Location.translation(c[0], a0, c[2]) * Location.about(Axis.X, -90)
     else:
         plane = Location.translation(c[0], c[1], a0)
-    return Sketch.circle(r).moved(plane).extrude(a1 - a0)
+    return P.pad(Sketch.circle(r).moved(plane), a1 - a0, target=target, operation=operation)
 
 
 def turned_profile(points):
@@ -121,46 +121,51 @@ def rhs(axis, x0, x1, y0, y1, z0, z1, t):
 
 # ------------------------------------------------------------------ bought parts, canonical frames
 def c_rail(L, pitch=60.0, end=20.0):
-    """HGR25R rail along +x from 0 to L: 23 wide, 22 high on z = 0, ball-track grooves, M6 counterbores 11 x 9 deep."""
-    r = box(0, L, -11.5, 11.5, 0, 22)
-    r = Part.difference(Part.difference(r, [box(-1, L + 1, 9.3, 12.5, 13.5, 17.5)]), [box(-1, L + 1, -12.5, -9.3, 13.5, 17.5)])
-    pts = [(end + pitch * i, 0, 22) for i in range(int((L - 2 * end) // pitch) + 1)]
-    return drill(r, "+z", pts, 3.5, cbore=(5.5, 9))
-
+    """HGR25R: one grooved YZ section along X, then mounting counterbores."""
+    section = P.rectangle(-11.5, 11.5, 0, 22)
+    section -= P.rectangle(9.3, 12.5, 13.5, 17.5)
+    section -= P.rectangle(-12.5, -9.3, 13.5, 17.5)
+    rail = P.extrude(section, 'x', 0, L)
+    pts = [(x, 0, 22) for x in rail_holes(L, pitch, end)]
+    return drill(rail, '+z', pts, 3.5, cbore=(5.5, 9))
 
 def rail_holes(L, pitch=60.0, end=20.0):
     return [end + pitch * i for i in range(int((L - 2 * end) // pitch) + 1)]
 
 
 def c_block():
-    """HGH25CA block centred on x = 0 over a rail on z = 0: 48 wide, 58 body + 2 x 13 seals = 84, 5.5 to 40 high,
-    rail channel, M6 x 8 tapped holes at 35 x 35, grease nipple."""
-    body = box(-29, 29, -24, 24, 5.5, 40)
-    seals = Part.union([box(-42, -29, -22, 22, 7, 37), box(29, 42, -22, 22, 7, 37)])
-    b = Part.difference(Part.union([body, seals]), [box(-43, 43, -12, 12, -1, 23)])
-    b = drill(b, "+z", [(sx * 17.5, sy * 17.5, 40) for sx in (-1, 1) for sy in (-1, 1)], 2.5, depth=8)
-    return Part.union([b, cyl("x", (0, 0, 28), 3.5, -42 - 9, -42)])
-
+    """HGH25CA: channel profiles for the body and end seals; blind mounting holes."""
+    channel = P.rectangle(-12, 12, -1, 23)
+    body = P.extrude(P.rectangle(-24, 24, 5.5, 40) - channel, 'x', -29, 29)
+    seal = P.rectangle(-22, 22, 7, 37) - channel
+    b = P.extrude(seal, 'x', -42, -29, target=body, operation='join')
+    b = P.extrude(seal, 'x', 29, 42, target=b, operation='join')
+    b = drill(b, '+z', [(sx*17.5, sy*17.5, 40) for sx in (-1,1) for sy in (-1,1)], 2.5, depth=8)
+    return cyl('x', (0,0,28), 3.5, -51, -42, target=b, operation='join')
 
 def c_support(L, B, H, h, bore, P, cap=0.0, hole_r=3.3):
-    """BK/BF support unit: screw along +x through the origin, block x 0..L, base face z = -h, width B along y,
-    H high; 2 bolt holes down through it at y = +-P/2; BK's bearing cap on the -x side."""
-    blk = box(0, L, -B / 2, B / 2, -h, H - h)
-    blk = Part.difference(Part.difference(blk, [box(-1, L + 1, -B / 2 - 1, -B / 2 + (B - 0.6 * B) / 2, H - h - 0.45 * H, H - h + 1)]), [box(-1, L + 1, B / 2 - (B - 0.6 * B) / 2, B / 2 + 1, H - h - 0.45 * H, H - h + 1)])
-    blk = Part.difference(blk, [cyl("x", (0, 0, 0), bore / 2, -1, L + 1)])
-    blk = drill(blk, "+z", [(L / 2, sy * P / 2, H - h - 0.45 * H) for sy in (-1, 1)], hole_r)
+    """BK/BF end section includes shoulders and shaft bore; cross-drill the feet."""
+    # P is the catalogue mounting pitch, hence the explicit module alias here.
+    from cnc.geometry import profiles
+    shoulder = H-h-.45*H
+    section = Sketch.polygon([(-B/2,-h),(B/2,-h),(B/2,shoulder),(.3*B,shoulder),
+                              (.3*B,H-h),(-.3*B,H-h),(-.3*B,shoulder),(-B/2,shoulder)]) - Sketch.circle(bore/2)
+    block = profiles.extrude(section, 'x', 0, L)
+    block = drill(block, '+z', [(L/2, sy*P/2, shoulder) for sy in (-1,1)], hole_r)
     if cap:
-        blk = Part.union([blk, Part.difference(cyl("x", (0, 0, 0), bore / 2 + 9, -cap, 0), [cyl("x", (0, 0, 0), bore / 2 + 1, -cap - 1, 1)])])
-    return blk
-
+        ring = profiles.annulus(0,0,bore/2+9,bore/2+1)
+        block = profiles.extrude(ring,'x',-cap,0, target=block, operation='join')
+    return block
 
 def c_nut(D, FL, FT, L, d, pcd, nholes=6):
     """Flanged ball nut along +x centred on 0, flange at the +x end, `nholes` x 6.6 on `pcd`, one flat on the flange."""
-    n = Part.union([cyl("x", (0, 0, 0), D / 2, -L / 2, L / 2), cyl("x", (0, 0, 0), FL / 2, L / 2 - FT, L / 2)])
-    n = Part.difference(n, [box(L / 2 - FT - 1, L / 2 + 1, FL / 2 - 6, FL / 2 + 1, -FL / 2, FL / 2)])                   # flat
+    bore = d/2+.5
+    n = P.turned([(bore,-L/2),(D/2,-L/2),(D/2,L/2-FT),
+                  (FL/2,L/2-FT),(FL/2,L/2),(bore,L/2)],'x')
+    n = box(L / 2 - FT - 1, L / 2 + 1, FL / 2 - 6, FL / 2 + 1, -FL / 2, FL / 2, target=n, operation='cut')                   # flat
     n = drill(n, "+x", [(L / 2, pcd / 2 * math.cos(math.radians(a)), pcd / 2 * math.sin(math.radians(a)))
                         for a in [30 + 360 / nholes * i for i in range(nholes)] if math.cos(math.radians(a)) * pcd / 2 < FL / 2 - 8], 3.3)
-    return Part.difference(n, [cyl("x", (0, 0, 0), d / 2 + 0.5, -L, L)])
+    return n
 
 
 def pulley_hub_r(teeth, width=15.0):
@@ -195,7 +200,8 @@ def c_belt(centres, pds, width=15.0, t=3.6):
     """HTD 5M belt loop in the xy plane over pulleys at `centres` with pitch diameters `pds`, z 0..width."""
     outer = hull2d([(x, y, pd / 2 + t / 2) for (x, y), pd in zip(centres, pds)])
     inner = hull2d([(x, y, pd / 2 - t / 2) for (x, y), pd in zip(centres, pds)])
-    return Part.difference(Sketch.polygon(outer).extrude(width), [Sketch.polygon(inner).extrude(width + 2).placed_at([Location.translation(0, 0, -1)])[0]])
+    return (Sketch.polygon(outer) - Sketch.polygon(inner)).extrude(width)
+
 
 
 def c_pinion(pcd, m, face, bore=14.0, teeth=20):
@@ -208,8 +214,7 @@ def c_pinion(pcd, m, face, bore=14.0, teeth=20):
         for frac, r in ((0.0, root), (0.18, root), (0.32, tip), (0.68, tip), (0.82, root)):
             a = a0 + frac * da
             pts.append((r * math.cos(a), r * math.sin(a)))
-    p = Sketch.polygon(pts).extrude(face)
-    p = Part.difference(p, [cyl("z", (0, 0, 0), bore / 2, -1, face + 1)])
+    p = (Sketch.polygon(pts) - Sketch.circle(bore / 2)).extrude(face)
     return drill(p, "+x", [(root - 0.3, 0, face / 2)], 2.1)
 
 
@@ -228,31 +233,26 @@ def c_holder(tool_d=12.0, stick=55.0):
 def c_spindle(L=510.0, W=133.0, rear=50.0):
     """9 kW ISO30 ATC spindle (133 square x 510): nose at z = 0, body up +z. Finned rounded-square housing,
     front bearing nose, rear fan cowl, power and sensor plugs. Beyond 510 x 133 x 133 the shapes are estimates."""
-    body = box(-W / 2, W / 2, -W / 2, W / 2, 40, L - 30)
-    body.fillet(body.edges().parallel_to(body, Axis.Z), 12)
+    body = P.extrude(Sketch.rounded_rectangle(W,W,12),'z',40,L-30)
+    groove = Sketch.rectangle(W+2,W+2) - Sketch.rectangle(W-6,W-6)
     for k in range(9):
-        z = 75 + k * 40
-        ring = Part.difference(box(-W / 2 - 1, W / 2 + 1, -W / 2 - 1, W / 2 + 1, z, z + 6), [box(-W / 2 + 3, W / 2 - 3, -W / 2 + 3, W / 2 - 3, z - 1, z + 7)])
-        body = Part.difference(body, [ring])
-    nose = cyl("z", (0, 0, 0), 55.0, 0, 40)
-    back = box(-W / 2 + 6, W / 2 - 6, -W / 2 + 6, W / 2 - 6, L - 30, L)
-    cowl = Part.difference(cyl("z", (0, 0, 0), 48.0, L, L + rear), [cyl("z", (0, 0, 0), 40.0, L + 10, L + rear + 1)])
-    plug1 = cyl("x", (0, 28, L - 15), 13.0, W / 2 - 25, W / 2 - 0.5)
-    plug2 = cyl("x", (0, -28, L - 15), 9.0, W / 2 - 25, W / 2 - 0.5)
-    sp = fuse([body, nose, back, cowl, plug1, plug2])
-    taper = turned_profile([(0, -0.3), (32.2/2, -0.3), (18.0/2, 48.2), (0, 48.2)])
-    return Part.difference(Part.difference(sp, [taper]), [cyl("z", (0, 0, 0), 8.0, 47, 120)])
+        body = P.extrude(groove,'z',75+k*40,81+k*40, target=body, operation='cut')
+    sp = cyl("z", (0, 0, 0), 55.0, 0, 40, target=body, operation='join')
+    sp = box(-W / 2 + 6, W / 2 - 6, -W / 2 + 6, W / 2 - 6, L - 30, L, target=sp, operation='join')
+    cowl = P.turned([(0,L),(48,L),(48,L+rear),(40,L+rear),(40,L+10),(0,L+10)])
+    sp = Part.union([sp, cowl])
+    sp = cyl("x", (0, 28, L - 15), 13.0, W / 2 - 25, W / 2 - 0.5, target=sp, operation='join')
+    sp = cyl("x", (0, -28, L - 15), 9.0, W / 2 - 25, W / 2 - 0.5, target=sp, operation='join')
+    socket = turned_profile([(0,-.3),(32.2/2,-.3),(18/2,48.2),(8,48.2),(8,120),(0,120)])
+    return Part.difference(sp,[socket])
 
 
 def c_chain_loop(run_len_a, run_len_b, R, h, w):
-    """Cable chain side view in the xz plane: run A along +x on z 0..h from x 0 to run_len_a, a 180 deg bend of radius R
-    (to the chain's centre line) at x = run_len_a, run B back along -x at z 2R..2R+h for run_len_b. Width w along y."""
-    a = box(0, run_len_a, 0, w, 0, h)
-    b = box(run_len_a - run_len_b, run_len_a, 0, w, 2 * R, 2 * R + h)
-    ring = Part.difference(cyl("y", (run_len_a, 0, R + h / 2), R + h / 2, 0, w), [cyl("y", (run_len_a, 0, R + h / 2), R - h / 2, -1, w + 1)])
-    ring = Part.difference(ring, [box(run_len_a - R - h - 1, run_len_a, -1, w + 1, -1, 2 * R + h + 1)])
-    return fuse([a, b, ring])
-
+    """Complete XZ side profile: two runs joined by the semicircular return."""
+    bend = P.annulus(run_len_a, R+h/2, R+h/2, R-h/2)
+    bend -= P.rectangle(run_len_a-R-h-1, run_len_a, -1, 2*R+h+1)
+    section = P.rectangle(0,run_len_a,0,h) + P.rectangle(run_len_a-run_len_b,run_len_a,2*R,2*R+h) + bend
+    return P.extrude(section, 'y', 0, w)
 
 def item(name, part, mat, kind, note, group, qty=1):
     return ready(dict(name=name, part=part, mat=mat, kind=kind, note=note, group=group, qty=qty))
@@ -261,6 +261,7 @@ def item(name, part, mat, kind, note, group, qty=1):
 # ------------------------------------------------------------------ joints: every fastener and weld, registered where the holes are drilled
 try:
     from cnc.parts import fasteners as FA
+    from cnc.geometry import profiles as P
     from cnc.parts.progress import ready
 except ModuleNotFoundError as error:
     if error.name != 'cnc':
@@ -271,6 +272,7 @@ except ModuleNotFoundError as error:
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     FA = importlib.import_module('cnc.parts.fasteners')
+    P = importlib.import_module('cnc.geometry.profiles')
     ready = importlib.import_module('cnc.parts.progress').ready
 
 JOINTS = []     # dict(name, step, parts (head side first; the last takes the thread unless there is a nut), f, pts, dir, grip, hole, into)
@@ -401,10 +403,14 @@ def bed_assembly(g):
     for k in range(3):
         a = cuts[k] + (0.25 if k else 0.0)
         b = cuts[k + 1] - (0.25 if k < 2 else 0.0)
-        sub = box(a, b, Y_RB + 20.5, Y_RT - 20.5, zs, -S - 0.5)
+        substrate_profile = P.rectangle(a,b,Y_RB+20.5,Y_RT-20.5)
         atc_b = [(x, y, zs) for x in (g["ATC_X"][0] + 2, g["ATC_X"][0] + 50) for y in (g["ATC_Y"][0] - 10, g["ATC_Y"][1] + 10) if a < x < b]
-        sub = drill(sub, "-z", atc_b, 3.3)
-        sub = drill(sub, "-z", [(x, -12.0, zs) for x in (400, 1200, 2100) if a < x < b], 6.5)
+        for x,y,_ in atc_b:
+            substrate_profile -= P.circle(x,y,3.3)
+        for x in (400,1200,2100):
+            if a < x < b:
+                substrate_profile -= P.circle(x,-12,6.5)
+        sub = P.extrude(substrate_profile,'z',zs,-S-.5)
         out.append(item(f"bed.substrate.{k}", sub, "MDF", "made",
                         f"25 mm MDF {b - a:.0f} x {Y_RT - Y_RB - 41:.0f}, glued and screwed to the cross members; ends butt on a cross member", "fixed"))
         pts = []
@@ -423,8 +429,11 @@ def bed_assembly(g):
     # spoilboard in 2 boards (each under 30 kg), the joint off the substrate joints; screwed down, heads 6 mm under the face
     pins = [(xx, -12.0, 0) for xx in (400, 1200, 2100)]
     for k, (a, b) in enumerate(((-20, g["SPOIL_SPLIT"] - 0.25), (g["SPOIL_SPLIT"] + 0.25, g["SHEET_L"] + 20))):
-        sp = box(a, b, -30, g["SHEET_W"] + 30, -S, 0)
-        sp = drill(sp, "+z", [p for p in pins if a + 20 < p[0] < b - 20], 6.0)
+        spoil_profile = P.rectangle(a,b,-30,g['SHEET_W']+30)
+        for x,y,_ in pins:
+            if a+20 < x < b-20:
+                spoil_profile -= P.circle(x,y,6)
+        sp = P.extrude(spoil_profile,'z',-S,0)
         spts = [(xx, yy, -6.0) for xx in [a + 60 + i * (b - a - 120) / 4 for i in range(5)] for yy in (100.0, 600.0, 1100.0)
                 if min(abs(xx - c) for c in cuts) > 30]
         sp = drill(sp, "+z", [(p[0], p[1], 0.0) for p in spts], 2.3, cbore=(5.5, 6.0))
@@ -460,13 +469,15 @@ def atc_assembly(g):
     ya, yb = g["ATC_Y"]
     S = g["SPOIL_T"]
     out = []
-    fork = box(xa - 9, xb + 9, ya - 20, yb + 20, fz, fz + 5)
+    fork_profile = P.rectangle(xa-9, xb+9, ya-20, yb+20)
     for yc in g["ATC_YC"]:
-        fork = Part.difference(fork, [Part.union([box(xa - 10, xc, yc - 20.5, yc + 20.5, fz - 1, fz + 6), cyl("z", (xc, yc, 0), 20.5, fz - 1, fz + 6)])])
+        fork_profile -= P.rectangle(xa-10, xc, yc-20.5, yc+20.5) + P.circle(xc,yc,20.5)
     # fork plate: 2 countersunk M5 into each stand's top, 3 into the spine
     fs_pts = [(xa + 5, y, fz + 5) for y in (ya - 10, yb + 10)] + [(xb + 3, y, fz + 5) for y in (ya - 10, yb + 10)]
     sp_pts = [(xb + 3, y, fz + 5) for y in (g["ATC_YC"][1] + 55, g["ATC_YC"][3] - 55 + 110 * 0, g["ATC_YC"][4] + 55)]
-    fork = drill(fork, "+z", fs_pts + sp_pts, 2.75)
+    for x, y, _ in fs_pts + sp_pts:
+        fork_profile -= P.circle(x,y,2.75)
+    fork = P.extrude(fork_profile, 'z', fz, fz+5)
     spine = box(xb - 3, xb + 9, ya + 0.5, yb - 0.5, fz - 25, fz - 0.5)
     spine = drill(spine, "+z", [(p[0], p[1], fz - 0.5) for p in sp_pts], 2.1, depth=14)
     spine = drill(spine, "-y", [(xb + 3, ya + 0.5, fz - 12.5)], 2.5, depth=15)
@@ -536,9 +547,9 @@ def gantry_assembly(g, xs):
     cap_web_z = [z0 + 60, z0 + COL_D / 2, z1 - 60]
     cap_fl_x = [cc - 40, cc + 40]
     dead_y, dead_z = yt - 55, sz + g["SHEAVE_D"]                 # rope dead end: an M8 bolt across the column under the top cap
-    web_p = box(c1 - COL_T, c1, yb, yt, z0, z1)
-    web_p = Part.difference(web_p, [box(c1 - COL_T - 1, c1 + 1, sy_ - 62, sy_ + 62, sz - 20, sz + 20)])
-    web_p = drill(web_p, "+x", [(c1, dead_y, dead_z)], 4.5)
+    web_profile = P.rectangle(yb,yt,z0,z1) - P.rectangle(sy_-62,sy_+62,sz-20,sz+20)
+    web_profile -= P.circle(dead_y,dead_z,4.5)
+    web_p = P.extrude(web_profile,'x',c1-COL_T,c1)
     out.append(item("gantry_frame.web_px", web_p, "steel", "made", f"plate {COL_D:g}x{COL_T:g}, slot for the rope sheave; M6 tapped for BK20/BF20", G))
     web_m = box(c0, c0 + COL_T, yb, yt, z0, z1)
     web_m = drill(web_m, "-x", [(c0, cap_y, z) for z in cap_web_z] + [(c0, dead_y, dead_z)], 3.3)
@@ -570,7 +581,7 @@ def gantry_assembly(g, xs):
     screw("gantry_frame.cap_bottom_flange", "W08", ["gantry_frame.flange_front", "gantry_frame.cap_bottom"], "SHCS", 6,
           [(x, cap_y, z1) for x in cap_fl_x], (0, 0, -1), grip=COL_T + 0.5, hole=14)
     # sheave axle: an M12 bolt from the front flange into a nut welded inside the back flange
-    out.append(item("gantry_frame.sheave_axle_nut", Part.difference(cyl("z", (sx, sy_, 0), 9.9, z0 + COL_T, z0 + COL_T + 10.8), [cyl("z", (sx, sy_, 0), 5.1, z0, z1)]),
+    out.append(item("gantry_frame.sheave_axle_nut", P.extrude(P.annulus(sx,sy_,9.9,5.1),'z',z0+COL_T,z0+COL_T+10.8),
                     "steel", "bought", "M12 weld nut, welded inside the back flange", G))
     W("gantry_frame.sheave_axle_nut", "gantry_frame.sheave_axle_nut", "gantry_frame.flange_back", "tack all round, before the box is closed")
     screw("gantry_frame.sheave_axle", "G03", ["gantry_frame.flange_front", "gantry_frame.rope_sheave", "gantry_frame.sheave_axle_nut"], "HEX", 12,
@@ -614,39 +625,47 @@ def gantry_assembly(g, xs):
     for nm, (y, sgn, L_) in drives.items():
         xp, yp = L_["xp"], L_["yp"]
         D = f"gantry_drives.x_"
-        pin = Part.union([c_pinion(g["X_PINION_PCD"], g["M_GEAR"], pf, bore=15.0), Part.difference(cyl("z", (0, 0, 0), 12.0, -10.0, 0.01), [cyl("z", (0, 0, 0), 7.5, -11, 1)])])
+        pin = c_pinion(g["X_PINION_PCD"], g["M_GEAR"], pf, bore=15.0)
+        pin = P.extrude(P.annulus(0,0,12,7.5),'z',-10,.01, target=pin, operation='join')
         pin = drill(pin, "+y", [(0, 12.0, -5.0)], 2.1)
         pin_loc = Location.translation(xp, yp, zp - pf / 2) * Location.about(Axis.Z, 0 if sgn < 0 else 180) * Location.about(Axis.Z, 180)
         out.append(item(f"{D}pinion_{nm}", pin.placed_at([pin_loc])[0], "steel", "bought", "helical pinion m1.5 20T, 19.5 deg, bored 15, hub with set screw on a flat", G))
         screw(f"{D}pinion_{nm}_set", "D0" + ("1" if nm == "bottom" else "2"), [f"{D}pinion_{nm}"], "SET", 5,
               [tp(pin_loc, (0, 12.0, -5.0))], tv(pin_loc, (0, -1, 0)), grip=0.0, L=4, into="steel")
         hz1 = BLK_Z - 0.5
-        hous = Part.union([cyl("z", (xp, yp, 0), 25.0, zb, hz1), cyl("z", (xp, yp, 0), 34.0, hz1 - 5, hz1)])
-        hous = Part.difference(Part.difference(hous, [cyl("z", (xp, yp, 0), 14.0, zb + 2, hz1 + 1)]), [cyl("z", (xp, yp, 0), 11.0, zb - 1, hz1 + 1)])
+        hous = P.turned([(11,zb),(25,zb),(25,hz1-5),(34,hz1-5),(34,hz1),
+                         (14,hz1),(14,zb+2),(11,zb+2)], centre=(xp,yp,0))
         fl = [(xp + 29 * math.cos(math.radians(a)), yp + 29 * math.sin(math.radians(a)), hz1 - 5) for a in (90, 210, 330)]
         hous = drill(hous, "-z", fl, 2.25)
         out.append(item(f"{D}bearing_{nm}", hous, "6061", "made", "bearing housing, 2 x 61902, flange under the lower plate", G))
         for k, zz in enumerate((hz1 - 14.5, hz1 - 7.25)):
-            br = Part.difference(cyl("z", (xp, yp, 0), 13.95, zz, zz + 7), [cyl("z", (xp, yp, 0), 7.55, zz - 1, zz + 8)])
+            br = P.extrude(P.annulus(xp,yp,13.95,7.55),'z',zz,zz+7)
             out.append(item(f"{D}brg_{nm}_{k}", br, "steel", "bought", "61902-2RS bearing 15 x 28 x 7", G))
         out.append(item(f"{D}shaft_{nm}", cyl("z", (xp, yp, 0), 7.5, zp - pf / 2 - 9.5, BLK_Z + 36.5), "steel", "made",
                         "shaft 15 h6, flats for the pinion and pulley set screws", G))
-        plate = box(L_["xlo"], L_["xhi"], L_["ylo"], L_["yhi"], BLK_Z, BLK_Z + 8)
-        plate = drill(plate, "+z", [(xp, yp, BLK_Z + 8)], 8.5)
-        plate = drill(plate, "-z", [(p[0], p[1], BLK_Z) for p in fl], 1.65)
-        plate = drill(plate, "-z", [(px, py, BLK_Z) for px, py in L_["stand"]], 3.3)
+        pivot_profile = P.rectangle(L_['xlo'],L_['xhi'],L_['ylo'],L_['yhi']) - P.circle(xp,yp,8.5)
+        for px,py,_ in fl:
+            pivot_profile -= P.circle(px,py,1.65)
+        for px,py in L_['stand']:
+            pivot_profile -= P.circle(px,py,3.3)
+        plate = P.extrude(pivot_profile,'z',BLK_Z,BLK_Z+8)
         out.append(item(f"{D}pivot_plate_{nm}", plate, "6061", "made", "8 mm lower plate: bearing housing under it, 4 standoffs to the motor plate", G))
         screw(f"{D}bearing_{nm}", "D0" + ("1" if nm == "bottom" else "2"), [f"{D}bearing_{nm}", f"{D}pivot_plate_{nm}"], "SHCS", 4,
               fl, (0, 0, 1), grip=5.5, hole=8, into="6061")
-        top = Part.union([box(L_["xlo"], L_["xhi"], L_["ylo"], L_["yhi"], BLK_Z + 38, BLK_Z + 44), box(L_["xhi"] - 1, c0 + 30, y - 26, y + 26, BLK_Z + 38, BLK_Z + 44)])
-        top = drill(top, "+z", [(xp, y, BLK_Z + 44)], 37.0)
+        motor_profile = P.rectangle(L_['xlo'],L_['xhi'],L_['ylo'],L_['yhi']) + P.rectangle(L_['xhi']-1,c0+30,y-26,y+26)
+        motor_profile -= P.circle(xp,y,37)
         mh = [(xp + sx_ * 34.79, y + sy * 34.79, BLK_Z + 44) for sx_ in (-1, 1) for sy in (-1, 1)]
-        top = drill(top, "+z", mh, 2.75)
-        top = drill(top, "+z", [(px, py, BLK_Z + 44) for px, py in L_["stand"]], 3.3)
-        top = drill(top, "+z", [(p[0], p[1], BLK_Z + 44) for p in tabp_of(c0, y, BLK_Z)], 4.5)
+        for px,py,_ in mh:
+            motor_profile -= P.circle(px,py,2.75)
+        for px,py in L_['stand']:
+            motor_profile -= P.circle(px,py,3.3)
+        tab_profile = P.rectangle(c0+2,c0+30,y-24,y+24)
+        for px,py,_ in tabp_of(c0,y,BLK_Z):
+            motor_profile -= P.circle(px,py,4.5)
+            tab_profile -= P.circle(px,py,4.5)
+        top = P.extrude(motor_profile,'z',BLK_Z+38,BLK_Z+44)
         out.append(item(f"{D}motor_plate_{nm}", top, "6061", "made", "6 mm, NEMA34 pattern, pilot 74; tab with 2 slots over the foot", G))
-        spc = box(c0 + 2, c0 + 30, y - 24, y + 24, BLK_Z + 20.5, BLK_Z + 37.5)
-        spc = drill(spc, "+z", [(p[0], p[1], BLK_Z + 37.5) for p in tabp_of(c0, y, BLK_Z)], 4.5)
+        spc = P.extrude(tab_profile,'z',BLK_Z+20.5,BLK_Z+37.5)
         out.append(item(f"{D}tab_spacer_{nm}", spc, "steel", "made", "17 mm spacer block between the foot and the motor plate's tab", G))
         screw(f"{D}tab_{nm}", "D0" + ("3" if nm == "bottom" else "4"), [f"{D}motor_plate_{nm}", f"{D}tab_spacer_{nm}", f"gantry_frame.foot_{nm}_base"],
               "LHCS", 8, [(p[0], p[1], BLK_Z + 44) for p in tabp_of(c0, y, BLK_Z)], (0, 0, -1), grip=24.0, hole=16)
@@ -717,8 +736,9 @@ def gantry_assembly(g, xs):
     yb_loop = c_belt([(c0 - 50, -zm), (xs_, -zs_)], [30 * 5 / math.pi, 20 * 5 / math.pi]).placed_at([frame((0, top + 10, 0), (1, 0, 0), (0, 1, 0))])[0]
     out.append(item("gantry_drives.y_belt", yb_loop, "rubber", "bought", "HTD 5M 15 wide belt", G))
     # ---- top rope sheave (inside the column top, through the slot), on its axle
-    sh = Part.union([Part.union([cyl("z", (sx, sy_, 0), g["SHEAVE_D"] / 2 + 5, sz - 15, sz - 12), cyl("z", (sx, sy_, 0), g["SHEAVE_D"] / 2 - 2, sz - 12, sz + 12)]), cyl("z", (sx, sy_, 0), g["SHEAVE_D"] / 2 + 5, sz + 12, sz + 15)])
-    sh = Part.difference(sh, [cyl("z", (sx, sy_, 0), 6.1, sz - 16, sz + 16)])
+    r = g['SHEAVE_D']/2
+    sh = P.turned([(6.1,sz-15),(r+5,sz-15),(r+5,sz-12),(r-2,sz-12),
+                   (r-2,sz+12),(r+5,sz+12),(r+5,sz+15),(6.1,sz+15)], centre=(sx,sy_,0))
     out.append(item("gantry_frame.rope_sheave", sh, "6061", "bought", "rope sheave 100 PCD for 5 mm rope, sealed bearings, bore 12", G))
     # rope dead end: an M8 bolt across the column under the top cap; the rope's eye goes over it
     screw("gantry_frame.rope_dead_end", "W01", ["gantry_frame.web_px", "gantry_frame.web_mx"], "HEX", 8, [(c1, dead_y, dead_z)], (-1, 0, 0),
@@ -726,10 +746,12 @@ def gantry_assembly(g, xs):
     # ---- chain arm from the top foot's end, up over the rack to the X chain's moving end
     xz0, xy1 = g["XCH_Z"][0], g["XCH_Y"][1]
     ya0 = Y_RT + 40.5
-    arm1 = Part.difference(box(c0 + 60, c0 + 140, ya0, xy1 + 12, -3, BLK_Z + 15), [box(c0 + 63, c0 + 137, ya0 + 3, xy1 + 9, 0, BLK_Z + 16)])
-    tab = box(c0 + 60, c0 + 140, ya0, ya0 + 3, BLK_Z, BLK_Z + 20)
-    arm2 = box(c0 + 60, c0 + 140, xy1 + 0.5, xy1 + 12, xz0, -2.5)
-    arm = fuse([arm1, tab, arm2])
+    tray_outline = P.rectangle(c0+60,c0+140,ya0,xy1+12)
+    tray_walls = tray_outline - P.rectangle(c0+63,c0+137,ya0+3,xy1+9)
+    arm1 = P.extrude(tray_outline,'z',-3,0)
+    arm1 = P.extrude(tray_walls,'z',0,BLK_Z+15, target=arm1, operation='join')
+    arm = box(c0 + 60, c0 + 140, ya0, ya0 + 3, BLK_Z, BLK_Z + 20, target=arm1, operation='join')
+    arm = box(c0 + 60, c0 + 140, xy1 + 0.5, xy1 + 12, xz0, -2.5, target=arm, operation='join')
     apts = [(x, ya0 + 3, BLK_Z + 10) for x in (c0 + 80, c0 + 120)]
     arm = drill(arm, "+y", apts, 3.3)
     out.append(item("gantry_frame.chain_arm", arm, "steel", "made",
@@ -751,11 +773,9 @@ def tabp_of(c0, y, BLK_Z):
 def brake_part(x, z, y0, y1):
     """Brake body on the screw's end, a flange, two standoffs to the BF20's lower face (clear of its notches)."""
     pts = [(x - 22, y1 - 8, z + s * 34) for s in (-1, 1)]
-    body = cyl("y", (x, 0, z), 30.0, y0, y1 - 8)
-    flange = cyl("y", (x, 0, z), 47.0, y1 - 8, y1 - 5)
-    stand = fuse([cyl("y", (p[0], 0, p[2]), 5.0, y1 - 5, y1 - 0.5) for p in pts])
-    b = fuse([body, flange, stand])
-    b = Part.difference(b, [cyl("y", (x, 0, z), 8.0, y0 - 1, y1 + 1)])
+    body = P.turned([(8,y0),(30,y0),(30,y1-8),(47,y1-8),(47,y1-5),(8,y1-5)],'y',(x,0,z))
+    stand_profile = P.circle(pts[0][0],pts[0][2],5) + P.circle(pts[1][0],pts[1][2],5)
+    b = P.extrude(stand_profile,'y',y1-5,y1-.5, target=body, operation='join')
     return drill(b, "-y", [p for p in pts], 2.75), pts
 
 
@@ -805,8 +825,8 @@ def head_assembly(g, xs, ys, tip):
                     "steel", "bought", "flanged ball nut 25 x 20 lead", "xy"))
     ynh = [tp(nloc, (g["YN_L"] / 2, 27.5 * math.cos(math.radians(a_)), 27.5 * math.sin(math.radians(a_)))) for a_ in (30, 90, 150, 210, 270, 330)]
     ynh = [p for p in ynh if p[0] > xs_ - g["YN_D"] / 2 - 6 + 4 and p[0] < Ypi - 4]
-    br = box(xs_ - g["YN_D"] / 2 - 6, Ypi, ys - g["YN_L"] / 2 - 8, ys + g["YN_L"] / 2 - g["YN_FT"], zs_ - 40, zs_ + 40)
-    br = Part.difference(br, [cyl("y", (xs_, 0, zs_), g["YN_D"] / 2 + 0.2, ys - g["YN_L"], ys + g["YN_L"])])
+    nut_section = P.rectangle(xs_-g['YN_D']/2-6,Ypi,zs_-40,zs_+40) - P.circle(xs_,zs_,g['YN_D']/2+.2)
+    br = P.extrude(nut_section,'y',ys-g['YN_L']/2-8,ys+g['YN_L']/2-g['YN_FT'])
     fy = ys + g["YN_L"] / 2 - g["YN_FT"]
     br = drill(br, "+y", [(p[0], fy, p[2]) for p in ynh], 2.5, depth=14)
     br = drill(br, "+x", [(Ypi, yy_, zs_ + sz * 30) for yy_ in (ys - 24, ys + 15) for sz in (-1, 1)], 3.4, depth=18)
@@ -814,7 +834,8 @@ def head_assembly(g, xs, ys, tip):
     screw("y_carriage.y_nut_bracket", "C05", ["y_carriage.y_plate", "y_carriage.y_nut_bracket"], "SHCS", 8,
           [(Ypf - 8.5, yy_, zs_ + sz * 30) for yy_ in (ys - 24, ys + 15) for sz in (-1, 1)], (-1, 0, 0), grip=PL - 8.5, hole=18, into="6061")
     screw("y_carriage.y_nut", "Y03", ["y_carriage.y_nut", "y_carriage.y_nut_bracket"], "SHCS", 6, ynh, (0, -1, 0), grip=g["YN_FT"], hole=14, into="6061")
-    anchor = Part.difference(box(c1 + g["ROPE_X"] - 6, Ypi - 0.5, ys, ys + 20, g["SHEAVE_Z"] - 10, g["SHEAVE_Z"] + 10), [cyl("y", (c1 + g["ROPE_X"], 0, g["SHEAVE_Z"]), 3.0, ys - 1, ys + 21)])
+    anchor_profile = P.rectangle(c1+g['ROPE_X']-6,Ypi-.5,g['SHEAVE_Z']-10,g['SHEAVE_Z']+10) - P.circle(c1+g['ROPE_X'],g['SHEAVE_Z'],3)
+    anchor = P.extrude(anchor_profile,'y',ys,ys+20)
     anchor = drill(anchor, "+x", [(Ypi - 0.5, anc[1], anc[2])], 3.4, depth=15)
     out.append(item("y_carriage.rope_anchor", anchor, "steel", "made", "rope anchor block, 5 mm rope with a swaged stop", "xy"))
     screw("y_carriage.rope_anchor", "C01", ["y_carriage.y_plate", "y_carriage.rope_anchor"], "SHCS", 8, [(Ypf - 8.5, anc[1], anc[2])], (-1, 0, 0),
@@ -849,9 +870,9 @@ def head_assembly(g, xs, ys, tip):
     mp = drill(mp, "+z", [(mx, ys, ZYP1 + 10)], 37.0)
     zmh = [(mx + sx * 34.79, ys + sy * 34.79, ZYP1 + 10) for sx in (-1, 1) for sy in (-1, 1)]
     mp = drill(mp, "+z", zmh, 2.75)
-    tab = box(Ypi - 8.5, Ypi - 0.5, ys - 45, ys + 45, ZYP1 - 40, ZYP1 + 4.5)
-    tab = drill(tab, "-x", [(Ypi - 8.5, ys + s * 30, ZYP1 - 25) for s in (-1, 1)], 3.3, cbore=(5.5, 4))
-    out.append(item("y_carriage.z_motor_mount", Part.union([mp, tab]), "6061", "made", "6 mm plate and 8 mm tab, NEMA34 pattern", "xy"))
+    mp = box(Ypi - 8.5, Ypi - 0.5, ys - 45, ys + 45, ZYP1 - 40, ZYP1 + 4.5, target=mp, operation='join')
+    mp = drill(mp, "-x", [(Ypi - 8.5, ys + s * 30, ZYP1 - 25) for s in (-1, 1)], 3.3, cbore=(5.5, 4))
+    out.append(item("y_carriage.z_motor_mount", mp, "6061", "made", "6 mm plate and 8 mm tab, NEMA34 pattern", "xy"))
     screw("y_carriage.z_motor_mount", "C04", ["y_carriage.z_motor_mount", "y_carriage.y_plate"], "SHCS", 6,
           [(Ypi - 4.5, ys + s * 30, ZYP1 - 25) for s in (-1, 1)], (1, 0, 0), grip=4.5, hole=15, into="6061")
     screw("y_carriage.z_motor", "C04", ["y_carriage.z_motor", "y_carriage.z_motor_mount"], "SHCS", 5,
@@ -863,7 +884,10 @@ def head_assembly(g, xs, ys, tip):
     out.append(item("y_carriage.z_belt", c_belt([(mx, ys), (zsx, ys)], [40 * 5 / math.pi, 20 * 5 / math.pi]).placed_at([Location.translation(0, 0, ZYP1 + 14)])[0],
                     "rubber", "bought", "HTD 5M 15 wide belt", "xy"))
     # ---- Y chain bracket
-    ybr = Part.difference(box(c1 - g["COL_W"] / 2 - 20, Ypi - 0.5, ys + 80, ys + 120, ytop + 2, ytop + 17), [box(c1 - g["COL_W"] / 2 - 15, Ypi - 5.5, ys + 83, ys + 117, ytop + 5, ytop + 18)])
+    bracket_outline = P.rectangle(c1-g['COL_W']/2-20,Ypi-.5,ys+80,ys+120)
+    bracket_walls = bracket_outline - P.rectangle(c1-g['COL_W']/2-15,Ypi-5.5,ys+83,ys+117)
+    ybr = P.extrude(bracket_outline,'z',ytop+2,ytop+5)
+    ybr = P.extrude(bracket_walls,'z',ytop+5,ytop+17, target=ybr, operation='join')
     ybr = drill(ybr, "-x", [(Ypi - 5.5, p[1], p[2]) for p in ycb], 3.3)
     out.append(item("y_carriage.y_chain_bracket", ybr, "steel", "made", "folded 3 mm channel, 5 mm end wall, 2 x M6 into the Y plate", "xy"))
     screw("y_carriage.y_chain_bracket", "C01", ["y_carriage.y_chain_bracket", "y_carriage.y_plate"], "SHCS", 6, [(Ypi - 5.5, p[1], p[2]) for p in ycb],
@@ -892,7 +916,10 @@ def head_assembly(g, xs, ys, tip):
     zp = drill(zp, "+y", zcb, 2.1, depth=15)
     out.append(item("z_axis.z_plate", zp, "6061", "made", "6061-T6 25 mm plate", "xyz"))
     zx1 = zx + 2 * g["CHAIN_R"] + g["CHAIN"]["Z"]["h"] + 2 * g["CH_PAD"]
-    zmov = Part.difference(box(Zpi, zx1, ys + 110.5, ys + YCH + 5, zm_ - 15, zm_ + 15), [box(Zpi + 4, zx1 + 1, ys + 114.5, ys + YCH + 6, zm_ - 11, zm_ + 11)])
+    end_profile = P.rectangle(Zpi,zx1,zm_-15,zm_+15)
+    channel_profile = end_profile - P.rectangle(Zpi+4,zx1+1,zm_-11,zm_+11)
+    zmov = P.extrude(end_profile,'y',ys+110.5,ys+114.5)
+    zmov = P.extrude(channel_profile,'y',ys+114.5,ys+YCH+5, target=zmov, operation='join')
     zmov = drill(zmov, "+y", [(p[0], ys + 114.5, p[2]) for p in zcb], 2.75)
     out.append(item("z_axis.z_chain_bracket", zmov, "steel", "made", "folded 4 mm angle from the Z plate's upper edge to the Z chain's moving end", "xyz"))
     screw("z_axis.z_chain_bracket", "Z01", ["z_axis.z_chain_bracket", "z_axis.z_plate"], "SHCS", 5, [(p[0], ys + 114.5, p[2]) for p in zcb], (0, -1, 0),
@@ -901,8 +928,8 @@ def head_assembly(g, xs, ys, tip):
     out.append(item("z_axis.z_nut", c_nut(g["ZN_D"], g["ZN_FL"], g["ZN_FT"], g["ZN_L"], 20.0, 47.0).placed_at([zloc])[0], "steel", "bought", "SFU2010 flanged ball nut", "xyz"))
     znh = [tp(zloc, (g["ZN_L"] / 2, 23.5 * math.cos(math.radians(a_)), 23.5 * math.sin(math.radians(a_)))) for a_ in (30, 90, 150, 210, 270, 330)]
     znh = [p for p in znh if zsx - g["ZN_D"] / 2 - 6 + 4 < p[0] < Zpi - 4 and abs(p[1] - ys) < 32]
-    zb_ = box(zsx - g["ZN_D"] / 2 - 6, Zpi, ys - 36, ys + 36, zc - g["ZN_L"] / 2 - 8, zc + g["ZN_L"] / 2 - g["ZN_FT"])
-    zb_ = Part.difference(zb_, [cyl("z", (zsx, ys, 0), g["ZN_D"] / 2 + 0.2, zc - g["ZN_L"], zc + g["ZN_L"])])
+    nut_section = P.rectangle(zsx-g['ZN_D']/2-6,Zpi,ys-36,ys+36) - P.circle(zsx,ys,g['ZN_D']/2+.2)
+    zb_ = P.extrude(nut_section,'z',zc-g['ZN_L']/2-8,zc+g['ZN_L']/2-g['ZN_FT'])
     zb_ = drill(zb_, "+x", [(Zpi, ys + sy * 22, zc + sz * 25) for sy in (-1, 1) for sz in (-1, 1)], 3.4, depth=18)
     zb_ = drill(zb_, "+z", [(p[0], p[1], zc + g["ZN_L"] / 2 - g["ZN_FT"]) for p in znh], 2.5, depth=14)
     out.append(item("z_axis.z_nut_bracket", zb_, "6061", "made", "nut housing, bolted to the Z plate (4 x M8)", "xyz"))
@@ -912,11 +939,13 @@ def head_assembly(g, xs, ys, tip):
     W = g["SP_W"]
     for k, a in enumerate(g["CLAMP_Z"]):
         za, zb2 = zn + a, zn + a + 60
-        hole = box(xs - W / 2 - 0.2, xs + W / 2 + 0.2, ys - W / 2 - 0.2, ys + W / 2 + 0.2, za - 1, zb2 + 1)
-        base = Part.difference(box(Zpo, xs - 0.5, ys - W / 2 - 20, ys + W / 2 + 20, za, zb2), [hole])
+        opening = P.rectangle(xs-W/2-.2,xs+W/2+.2,ys-W/2-.2,ys+W/2+.2)
+        base_profile = P.rectangle(Zpo,xs-.5,ys-W/2-20,ys+W/2+20) - opening
+        base = P.extrude(base_profile,'z',za,zb2)
         base = drill(base, "+x", [(xs - 0.5, ys + sy * 76.5, za + dz) for sy in (-1, 1) for dz in (15, 45)], 5.5, cbore=(8.5, 25))
         base = drill(base, "+x", [(xs - 0.5, ys + sy * 76.5, za + 30) for sy in (-1, 1)], 4.2, depth=20)
-        cap = Part.difference(box(xs + 0.5, xs + W / 2 + 12, ys - W / 2 - 20, ys + W / 2 + 20, za, zb2), [hole])
+        cap_profile = P.rectangle(xs+.5,xs+W/2+12,ys-W/2-20,ys+W/2+20) - opening
+        cap = P.extrude(cap_profile,'z',za,zb2)
         cap = drill(cap, "+x", [(xs + W / 2 + 12, ys + sy * 76.5, za + 30) for sy in (-1, 1)], 5.5, cbore=(8.5, 6))
         out.append(item(f"z_axis.clamp_{k}_base", base, "6061", "made", "60 mm block, square bore 133.4 split on the centre line", "xyz"))
         out.append(item(f"z_axis.clamp_{k}_cap", cap, "6061", "made", "clamp cap, 2 x M10", "xyz"))
@@ -959,8 +988,10 @@ def chain_point(spec, m, s):
 def c_link(pitch, h, W, t=3.0):
     """One chain link: two side plates and two cross bars; x along the chain, y across from 0 to W, z across its height."""
     L = 0.8 * pitch          # longest that stays clear of its neighbours round the R100 bend
-    return fuse([box(-L / 2, L / 2, 0, t, -h / 2, h / 2), box(-L / 2, L / 2, W - t, W, -h / 2, h / 2),
-                 box(-0.2 * pitch, 0.2 * pitch, t - 0.5, W - t + 0.5, h / 2 - t, h / 2 - 0.3), box(-0.2 * pitch, 0.2 * pitch, t - 0.5, W - t + 0.5, -h / 2 + 0.3, -h / 2 + t)])
+    sides = P.rectangle(-L/2,L/2,0,t) + P.rectangle(-L/2,L/2,W-t,W)
+    bars = P.rectangle(-.2*pitch,.2*pitch,h/2-t,h/2-.3) + P.rectangle(-.2*pitch,.2*pitch,-h/2+.3,-h/2+t)
+    link = P.extrude(sides,'z',-h/2,h/2)
+    return P.extrude(bars,'y',t-.5,W-t+.5, target=link, operation='join')
 
 
 def chain_links(spec, m, shift=(0.0, 0.0, 0.0)):
@@ -999,9 +1030,11 @@ def counterweight_assembly(g, xs, ys):
     n = 8
     h = (steel_top - bot) / n
     rods = [(xa + 22, zm) for zm in (za + 40, zb - 40)]
+    slab_profile = P.rectangle(xa+4,xb-4,za+4,zb-4)
+    for x,z in rods:
+        slab_profile -= P.circle(x,z,6.6)
     for i in range(n):
-        slab = box(xa + 4, xb - 4, bot + i * h + 0.5, bot + (i + 1) * h - 0.5, za + 4, zb - 4)
-        slab = drill(slab, "+y", [(x, bot + (i + 1) * h - 0.5, z) for x, z in rods], 6.6)
+        slab = P.extrude(slab_profile,'y',bot+i*h+.5,bot+(i+1)*h-.5)
         if i in (0, n - 1):
             ya, yb = bot + i * h + 5, bot + (i + 1) * h - 5
             ym = (ya + yb) / 2
@@ -1029,15 +1062,17 @@ def counterweight_assembly(g, xs, ys):
           L=math.ceil(steel_top - bot - 1.0 + 2 * (10.8 + 2.1) + 6))
     xsh = c1 + g["ROPE_X"] - g["SHEAVE_D"]
     yc, zc = steel_top + 62, g["SHEAVE_Z"] + g["SHEAVE_D"] / 2
-    fork = Part.difference(box(xsh - 20, xsh + 20, steel_top, top, za + 30, zb - 30), [box(xsh - 13, xsh + 13, steel_top + 5, top + 1, za + 29, zb - 29)])
+    fork_profile = P.rectangle(xsh-20,xsh+20,steel_top,top) - P.rectangle(xsh-13,xsh+13,steel_top+5,top+1)
+    fork = P.extrude(fork_profile,'z',za+30,zb-30)
     fork = drill(fork, "-x", [(xsh - 20, yc, zc)], 6.6)
     out.append(item("counterweight.sheave_fork", fork, "steel", "made", "welded fork on the top slab, M12 axle hole", "cw"))
     weld("counterweight.sheave_fork", "W0A", "counterweight.sheave_fork", f"counterweight.slab_{n - 1}", "fillet both sides")
-    sh = Part.difference(cyl("x", (0, yc, zc), g["SHEAVE_D"] / 2 + 5, xsh - 12, xsh + 12), [cyl("x", (0, yc, zc), 6.1, xsh - 13, xsh + 13)])
+    sh = P.extrude(P.annulus(yc,zc,g['SHEAVE_D']/2+5,6.1),'x',xsh-12,xsh+12)
     out.append(item("counterweight.sheave", sh, "6061", "bought", "rope sheave 100 PCD, sealed bearings, bore 12", "cw"))
     screw("counterweight.sheave_axle", "W0A", ["counterweight.sheave_fork", "counterweight.sheave"], "HEX", 12, [(xsh - 20, yc, zc)], (1, 0, 0),
           grip=40.0, nut=True, washer=True)
     return out
+
 
 
 def rope_path(g, xs, ys):
@@ -1066,29 +1101,26 @@ def rope_part(pts, r=2.5):
 
 
 def levelling_foot(cx, cy, top, h, pad_d=78.0):
-    """M16 levelling foot: pad, lock nut, stud up through the weld nut into the rail ("top" is the rail's underside)."""
-    return fuse([cyl("z", (cx, cy, 0), pad_d / 2, 0.01, 8), cyl("z", (cx, cy, 0), 13.5, 8, 16), cyl("z", (cx, cy, 0), 8.0, 16, top + 20)])
-
+    """Turned pad, lock nut envelope and stud as one axial section."""
+    return P.turned([(0,.01),(pad_d/2,.01),(pad_d/2,8),(13.5,8),
+                     (13.5,16),(8,16),(8,top+20),(0,top+20)], centre=(cx,cy,0))
 
 def foot_nut(cx, cy, top):
-    return Part.difference(cyl("z", (cx, cy, 0), 13.5, top - 13, top), [cyl("z", (cx, cy, 0), 7.0, top - 14, top + 1)])
-
+    return P.extrude(P.annulus(cx,cy,13.5,7),'z',top-13,top)
 
 def ballscrew(axis, c, d, a0, a1, journal=(0.0, 0.0)):
-    """Screw shaft from a0 to a1 along `axis`; journal = (length at a1, length at a0) turned down to the bearings."""
-    jd = 20.0 if d >= 25 else 15.0
-    parts = [cyl(axis, c, d / 2, a0 + journal[1], a1 - journal[0])]
-    if journal[1]:
-        parts.append(cyl(axis, c, jd / 2 * 0.75, a0, a0 + journal[1] + 0.5))
-    if journal[0]:
-        parts.append(cyl(axis, c, jd / 2 * 0.75, a1 - journal[0] - 0.5, a1))
-    return fuse(parts)
-
+    """One turned shaft profile, including both bearing journals."""
+    radius = (20 if d>=25 else 15)*.75/2
+    section = [(0,a0),(radius if journal[1] else d/2,a0)]
+    if journal[1]: section += [(radius,a0+journal[1]),(d/2,a0+journal[1])]
+    if journal[0]: section += [(d/2,a1-journal[0]),(radius,a1-journal[0])]
+    section += [(radius if journal[0] else d/2,a1),(0,a1)]
+    centre = tuple(0 if i == 'xyz'.index(axis) else v for i,v in enumerate(c))
+    return P.turned(section,axis,centre)
 
 def c_block_env():
-    """Clash envelope of an HGH25CA block (with its grease nipple), canonical frame as c_block."""
-    return Part.difference(box(-51, 42, -24, 24, 5.5, 40), [box(-52, 43, -12, 12, -1, 23)])
-
+    """One open-channel extrusion for the block's clash envelope."""
+    return P.extrude(P.rectangle(-24,24,5.5,40)-P.rectangle(-12,12,-1,23),'x',-51,42)
 
 def main():
     """Preview a short rack section: golf run cnc/parts/detail.py."""

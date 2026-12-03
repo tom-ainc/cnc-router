@@ -10,6 +10,34 @@ from cnc.live_history import BuildHistory, live_build
 
 
 class LiveHistoryTests(unittest.TestCase):
+    def test_compound_extrusions_record_one_feature_and_keep_both_parents(self):
+        from cnc.geometry import profiles as P
+        with tempfile.TemporaryDirectory() as root:
+            history=BuildHistory(LivePreview(root)).start()
+            try:
+                base=P.extrude(P.rectangle(0,10,0,10),'z',0,10)
+                joined=P.extrude(P.rectangle(8,12,0,10),'z',0,10,target=base,operation='join')
+                cut=P.extrude(P.rectangle(0,2,0,10),'z',-1,11,target=joined,operation='cut')
+                extrusions=[f for f in history.features if f['operation']=='Sketch.extrude']
+                self.assertEqual(len(extrusions),3)
+                self.assertEqual([f['parameters']['operation'] for f in extrusions],['new','join','cut'])
+                self.assertFalse(any(f['operation'] in ('Part.union','Part.difference') for f in history.features))
+                for node,parent in zip(extrusions[1:],extrusions):
+                    self.assertIn(parent['id'],node['parents'])
+                    self.assertEqual(len(node['parents']),2)
+                    self.assertEqual(node['parameters']['target'],{'feature':parent['id']})
+                snapshots=[import_transfer((history.preview.folder/f['geometry']).read_bytes()).fork_part(0) for f in extrusions]
+                self.assertAlmostEqual(snapshots[0].volume(),1000)
+                self.assertAlmostEqual(snapshots[1].volume(),1200)
+                self.assertAlmostEqual(snapshots[2].volume(),1000)
+                self.assertAlmostEqual(base.volume(),1000)
+                self.assertAlmostEqual(joined.volume(),1200)
+                self.assertEqual(history._head(cut),extrusions[-1]['id'])
+            finally:
+                history.finish()
+            # Recording remains optional outside the live context.
+            self.assertAlmostEqual(P.extrude(P.rectangle(0,1,0,1),'z',0,2).volume(),2)
+
     def test_sketch_metadata_preserves_its_rotated_plane(self):
         from cnc.feature_preview import describe_parts
         sketch = Sketch.rectangle(20, 10).moved(Location.translation(12, 20, 30) * Location.about(Axis.Y, 90))

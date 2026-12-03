@@ -1,5 +1,6 @@
 """Sketch-based pads and circular extrusions used by the clearance envelopes."""
 from golf_py import Axis, Location, Part, Sketch
+from cnc.geometry import profiles as P
 
 
 def fuse(parts):
@@ -7,23 +8,23 @@ def fuse(parts):
     return Part.union(parts)
 
 
-def box(x0, x1, y0, y1, z0, z1):
+def box(x0, x1, y0, y1, z0, z1, *, target=None, operation='new'):
     """Extrude a rectangular footprint from its lower datum plane."""
     profile = Sketch.rectangle(x1 - x0, y1 - y0).moved(
         Location.translation((x0 + x1) / 2, (y0 + y1) / 2, z0))
-    return profile.extrude(z1 - z0)
+    return P.pad(profile, z1 - z0, target=target, operation=operation)
 
 
-def cyl_z(cx, cy, r, z0, z1):
+def cyl_z(cx, cy, r, z0, z1, *, target=None, operation='new'):
     """Extrude a circular profile along +z from the lower end face."""
     profile = Sketch.circle(r).moved(Location.translation(cx, cy, z0))
-    return profile.extrude(z1 - z0)
+    return P.pad(profile, z1 - z0, target=target, operation=operation)
 
 
-def cyl_y(cx, cz, r, y0, y1):
+def cyl_y(cx, cz, r, y0, y1, *, target=None, operation='new'):
     """Extrude a circular profile along +y from the lower end face."""
     plane = Location.translation(cx, y0, cz) * Location.about(Axis.X, -90)
-    return Sketch.circle(r).moved(plane).extrude(y1 - y0)
+    return P.pad(Sketch.circle(r).moved(plane), y1 - y0, target=target, operation=operation)
 
 
 class Bounds:

@@ -1,5 +1,6 @@
 """The fixed parts in the local machine frame: bed weldment, spoilboard, rails, racks, the cable chains' specs,
 the tool rack, the sheet and the space workholding may use."""
+from cnc.geometry import profiles as P
 from golf_py import Part
 import math
 from cnc.params import (
@@ -44,7 +45,8 @@ XCH_Z = (-SPOIL_T - LAND - XCH["w"], -SPOIL_T - LAND)
 CH_PAD = 1.5            # chain zones: room for the link corners at the bend's outside
 XCH_TRAY = 3.0
 XCH_Y = (Y_RT + 80, Y_RT + 80 + XCH_TRAY + 2 * CHAIN_R + XCH["h"] + 2 * CH_PAD)
-xchain = Part.union([box(X_BED[0], X_BED[1], *XCH_Y, *XCH_Z), box(X_BED[0], X_BED[1], XCH_Y[0], XCH_Y[0] + XCH_TRAY + 0.2, XCH_Z[0] - 42.2, XCH_Z[0] + 0.5)])
+xchain_profile = P.rectangle(*XCH_Y,*XCH_Z) + P.rectangle(XCH_Y[0],XCH_Y[0]+XCH_TRAY+.2,XCH_Z[0]-42.2,XCH_Z[0]+.5)
+xchain = P.extrude(xchain_profile,'x',*X_BED)
 
 
 def _chain_spec(part, group, var, m_off, m_lo, m_hi, F_rest, d, n, w, ch, pitch, zone, f_back=0.0):

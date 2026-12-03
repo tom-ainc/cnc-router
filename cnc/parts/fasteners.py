@@ -6,7 +6,7 @@ A fastener sits at `p` (the point where its head bears, or for a set screw its o
 """
 import math
 
-from golf_py import Axis, Location, Part, Sketch
+from golf_py import Axis, Location, Sketch
 
 # d: (head dia, head height, hex key, tap drill radius, clearance radius, torque N*m for 8.8 into steel, spanner, nut height)
 ISO = {3: (5.5, 3.0, 2.5, 1.25, 1.7, 1.2, 5.5, 2.4), 4: (7.0, 4.0, 3.0, 1.65, 2.25, 2.9, 7.0, 3.2),
@@ -125,7 +125,8 @@ def seat(p, d, f):
         D = 2.0 * f["d"]
     if f["type"] == "SET" or D <= f["d"] + 1.6:
         return None
-    return Part.difference(_along(p, d, D / 2 - 0.3, 0.05, 0.4), [_along(p, d, f["d"] / 2 + 0.5, -1, 1)])
+    section = Sketch.circle(D/2-.3) - Sketch.circle(f['d']/2+.5)
+    return section.moved(_frame(p,d)*Location.translation(0,0,.05)).extrude(.35)
 
 
 def nut(p, d, f, grip):

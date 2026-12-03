@@ -31,7 +31,7 @@ for _i, _x in enumerate(xs_legs):
     _ang = math.degrees(math.atan2(_b[2] - _a[2], _b[1] - _a[1]))
     _post = D.rhs("y", -29, 29, -_L / 2 - 60, _L / 2 + 60, -29, 29, 4.0).placed_at([Location.about(Axis.X, _ang)])[0].placed_at([Location.translation(_x, (_a[1] + _b[1]) / 2, (_a[2] + _b[2]) / 2)])[0]
     # ends cut to fit: on the rear rail's top face, and on the top beam's back face
-    _post = Part.difference(_post, [box(_x - 100, _x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1)])
+    _post = box(_x - 100, _x + 100, Y_REAR - 400, Y_REAR + 400, ZB1 - 400, ZB1, target=_post, operation='cut')
     _post = Part.difference(_post, [world(box(X_BED[0] - 10, X_BED[1] + 10, Y_RT - 400, Y_RT + 400, BED_BACK, BED_BACK + 500))])
     floor_items.append(D.item(f"floor_frame.rear_post_{_i}", _post, "steel", "made", "SHS 60x60x4 (58 modelled), ends cut to fit, welded", "world"))
     D.weld(f"floor_frame.rear_post_{_i}_rail", "F04", f"floor_frame.rear_post_{_i}", "floor_frame.rear_rail", "fillet all round")

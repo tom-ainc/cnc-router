@@ -23,6 +23,19 @@ class FeatureGeometryTests(unittest.TestCase):
         self.assertTrue(part.is_valid())
         self.assertEqual(part.num_solids(), 1)
 
+    def test_extrude_join_and_cut_return_new_parts(self):
+        from cnc.geometry import profiles as P
+        base = detail.box(0,10,0,10,0,10)
+        joined = P.extrude(P.rectangle(8,12,0,10),'z',0,10,target=base,operation='join')
+        cut = P.extrude(P.rectangle(0,2,0,10),'z',-1,11,target=joined,operation='cut')
+        self.assertAlmostEqual(base.volume(),1000)
+        self.assertAlmostEqual(joined.volume(),1200)
+        self.assertAlmostEqual(cut.volume(),1000)
+        self.assertBounds(cut,(2,0,0),(12,10,10))
+        for operation,target in [('bad',base),('cut',None),('join',None),('new',base)]:
+            with self.subTest(operation=operation), self.assertRaises(ValueError):
+                P.extrude(P.rectangle(0,1,0,1),'z',0,1,target=target,operation=operation)
+
     def test_rectangular_pads_start_on_the_lower_datum(self):
         for make in (shapes.box, detail.box):
             part = make(-12, 8, 2, 17, -9, 3)
@@ -82,3 +95,62 @@ class FeatureGeometryTests(unittest.TestCase):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in PRIMITIVES:
                     found.append(f'{path.relative_to(root)}:{node.lineno}')
         self.assertEqual(found, [])
+
+
+class CompleteProfileTests(unittest.TestCase):
+    def test_constant_sections_use_one_extrusion_without_solid_booleans(self):
+        from tempfile import TemporaryDirectory
+        from cnc.live_history import BuildHistory
+        from cnc.live_preview import LivePreview
+        cases = {
+            'rail': lambda: detail.c_rail(200),
+            'support': lambda: detail.c_support(30,60,40,20,20,45),
+            'belt': lambda: detail.c_belt([(0,0),(60,0)],[30,20]),
+            'chain loop': lambda: detail.c_chain_loop(100,80,30,10,20),
+            'block envelope': detail.c_block_env,
+        }
+        with TemporaryDirectory() as root:
+            history = BuildHistory(LivePreview(root,enabled=False)).start()
+            try:
+                for name, build in cases.items():
+                    with self.subTest(part=name):
+                        start = len(history.features)
+                        part = build()
+                        operations = [f['operation'] for f in history.features[start:]]
+                        self.assertTrue(part.is_valid())
+                        self.assertEqual(operations.count('Sketch.extrude'),1)
+                        self.assertFalse(set(operations) & {'Part.union','Part.difference','Part.intersection'})
+            finally:
+                history.finish()
+
+    def test_rotated_annular_profiles_preserve_datums_and_bore(self):
+        from cnc.geometry import profiles as P
+        for axis in 'xyz':
+            with self.subTest(axis=axis):
+                part = P.extrude(P.annulus(5,9,4,2),axis,12,25)
+                self.assertTrue(part.is_valid())
+                self.assertAlmostEqual(part.volume(),math.pi*(16-4)*13,places=5)
+                low,high = part.bounding_box().min(),part.bounding_box().max()
+                i='xyz'.index(axis)
+                self.assertAlmostEqual(low[i],12,places=5)
+                self.assertAlmostEqual(high[i],25,places=5)
+                other = [j for j in range(3) if j!=i]
+                for j,c in zip(other,(5,9)):
+                    self.assertAlmostEqual(low[j],c-4,places=5)
+                    self.assertAlmostEqual(high[j],c+4,places=5)
+
+    def test_stepped_shafts_are_single_revolved_sections(self):
+        from tempfile import TemporaryDirectory
+        from cnc.live_history import BuildHistory
+        from cnc.live_preview import LivePreview
+        with TemporaryDirectory() as root:
+            history=BuildHistory(LivePreview(root,enabled=False)).start()
+            try:
+                shaft=detail.ballscrew('y',(10,0,30),25,-100,200,(20,15))
+                self.assertTrue(shaft.is_valid())
+                operations=[f['operation'] for f in history.features]
+                self.assertEqual(operations.count('Sketch.revolve_about'),1)
+                self.assertNotIn('Part.union',operations)
+                self.assertAlmostEqual(shaft.volume(),math.pi*(12.5**2*265+7.5**2*35),places=4)
+            finally:
+                history.finish()

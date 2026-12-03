@@ -61,6 +61,23 @@ pads, hollow-section extrusions, revolved lathe profiles, lofts and machining
 cuts. Solid primitive constructors are not used, including for clearance
 envelopes and fasteners. Purchased motor STEP geometry remains imported.
 
+Constant-section components use complete profiles: openings, rail grooves,
+fork slots and through-hole patterns belong to the sketch before extrusion.
+Stepped shafts, bearing housings and sheaves use a single revolved axial section.
+Blind holes, counterbores, cross-drilling and cooling pockets remain separate
+machining features; weldments and formed trays retain their distinct sections.
+`cnc/geometry/profiles.py` defines the datum conventions: profile coordinates
+are YZ for X extrusions, XZ for Y extrusions, and XY for Z extrusions.
+`profiles.extrude(section, axis, start, end, target=part, operation='join'|'cut')`
+applies the extrusion to an existing part; omit the target for a new body.
+`profiles.pad(positioned_sketch, distance, ...)` supplies the same operation on
+an arbitrary sketch plane. Both return a new native Part without changing the
+target. The pinned Golf API has no native boolean-extrude option, so the helper
+performs the kernel extrusion/boolean internally while recording one **Extrude ·
+Join/Cut** history feature with the sketch and target as parents. Box/circle
+helpers pass these options through. Regenerate the router to capture the simpler
+history; existing saved histories are unchanged.
+
 The Build panel fills in an assembly tree and feature history during execution.
 The bottom timeline uses operation icons with status/timing tooltips, horizontal
 scrolling, previous/next buttons, and Left/Right/Home/End keyboard navigation.
