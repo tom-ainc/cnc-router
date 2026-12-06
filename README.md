@@ -16,10 +16,22 @@ Use `uv run golf` to run the design with the project's pinned nightly. Plain
 `golf` may resolve to an older global installation: `0.1.0-rc.28`, for example,
 lacks the required `golf_py.Simulation` API. Alternatively, activate `.venv`
 before using `golf run router.py`. Omit `--no-preview` to also render a preview.
-Full builds include dynamics verification and recording generation and can exceed
+`router.py` builds and displays geometry only; it does not run requirement checks,
+dynamics qualification, or regenerate reports. Geometry builds can still exceed
 Golf's default 120-second script timeout. This project's `golf_project.json` sets
 `settings.timeout-script` to 1800 seconds, so plain `golf run router.py` has
 30 minutes too. The explicit flag above also works with fresh project metadata.
+Run the full design qualification separately as Python tests:
+
+```sh
+uv run python -m unittest tests.test_router_requirements
+```
+
+This expensive integration suite runs the existing clearance, dynamics, structure,
+electrical, and assembly requirements without recording feature history or writing
+page/report outputs. Failing or unverified requirements fail the tests; requirements
+explicitly reserved for physical inspection remain marked as such.
+
 `router.py` logs each stage's start, completion, elapsed time, and any failure,
 with timestamps and flushed output.
 Router progress is mirrored to the launcher's terminal. Long stages emit a
