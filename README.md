@@ -79,6 +79,13 @@ helpers pass these options through. Regenerate the router to capture the simpler
 history; existing saved histories are unchanged.
 
 The Build panel fills in an assembly tree and feature history during execution.
+New history recordings store full geometry checkpoints plus Golf `transfer_change`
+deltas when smaller. Each delta refers directly to its checkpoint; a new checkpoint
+is written after at most eight edits. Sketches, multiple-body results, and edits
+without compatible native lineage use full snapshots. Selecting a feature loads
+its checkpoint and applies its delta while hidden, then replaces the previous frame.
+Existing full-snapshot histories remain supported; this does not prune old files.
+
 Its interaction model follows Solidcraft's Browser and History: selection,
 visibility, history scope, and the build marker are separate. Click a part or
 assembly to highlight it and scope its history; the last operation scrolls into

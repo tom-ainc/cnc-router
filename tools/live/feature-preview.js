@@ -111,7 +111,18 @@ export function createFeaturePreview({ viewer, onChange = () => {}, fetchFile = 
         const response=await fetchFile(`./router-preview/${encodeURIComponent(file)}`,{cache:'force-cache'});
         if(!response.ok)throw Error(`Operation geometry: HTTP ${response.status}`);
         const [bytes,metadata]=await Promise.all([response.arrayBuffer(),metadataPromise,metadataFrame]);
-        return {bytes,metadata};
+        if(file.startsWith('chain-')){
+          const chain=JSON.parse(new TextDecoder().decode(bytes));
+          const valid=name=>typeof name==='string' && /^[a-z]+-[a-f0-9]+\.js$/.test(name);
+          if(chain.format!=='golf-history-chain-v1' || !valid(chain.base) || !Array.isArray(chain.changes) || chain.changes.length>8 || !chain.changes.every(valid))throw Error('Invalid operation replay chain');
+          const payloads=await Promise.all([chain.base,...chain.changes].map(async name=>{
+            const response=await fetchFile(`./router-preview/${encodeURIComponent(name)}`,{cache:'force-cache'});
+            if(!response.ok)throw Error(`Operation replay: HTTP ${response.status}`);
+            return response.arrayBuffer();
+          }));
+          return {bytes:payloads[0],changes:payloads.slice(1),metadata};
+        }
+        return {bytes,changes:[],metadata};
       };
       // Settle every started request, including requests superseded by another
       // click, so an abandoned input cannot produce an unhandled rejection.
@@ -122,11 +133,17 @@ export function createFeaturePreview({ viewer, onChange = () => {}, fetchFile = 
           const {value,error}=await prepared.get(file);
           if(ticket!==serial)return;
           if(error)throw error;
-          const {bytes,metadata}=value;
+          const {bytes,changes,metadata}=value;
           const model=await viewer.load(new File([bytes],'operation.golf-transfer'));
           if(ticket!==serial){await remove(model);return;}
-          const bounds=typeof model.bounds==='function'?model.bounds():null;
           model.hidden=true;staged.add(model);
+          for(const change of changes){
+            await model.applyChange(change);
+            if(ticket!==serial){staged.delete(model);await remove(model);return;}
+          }
+          model.hidden=false;
+          const bounds=typeof model.bounds==='function'?model.bounds():null;
+          model.hidden=true;
           const entry={model,metadata,bounds,parts:instances(model)};loaded.set(file,entry);
           if(bounds){framingCache.delete(file);framingCache.set(file,{bounds,metadata});while(framingCache.size>64)framingCache.delete(framingCache.keys().next().value);}
           if(file===spec.feature?.geometry){
@@ -202,7 +219,7 @@ export function createFeaturePreview({ viewer, onChange = () => {}, fetchFile = 
         await framing;
       } catch (error) {
         if (ticket !== serial) return;
-        for(const entry of loaded.values())if(staged.delete(entry.model))remove(entry.model);
+        for(const model of staged)remove(model);staged.clear();
         // A failed comparison input can leave the already displayed result in
         // place; a failed replacement leaves the previous committed frame.
         if(!committed)await framing;

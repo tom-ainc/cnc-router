@@ -4,9 +4,19 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from golf_py import Part, Sketch, Location, Axis, import_transfer
+from golf_py import Part, Sketch, Location, Axis, import_transfer, apply_transfer_change
 from cnc.live_preview import LivePreview
 from cnc.live_history import BuildHistory, live_build
+
+
+def replay(folder, filename):
+    data = (folder / filename).read_bytes()
+    if filename.startswith('chain-'):
+        chain = json.loads(data)
+        data = (folder / chain['base']).read_bytes()
+        for change in chain['changes']:
+            data = apply_transfer_change(data, (folder / change).read_bytes())
+    return import_transfer(data).fork_part(0)
 
 
 class LiveHistoryTests(unittest.TestCase):
@@ -26,7 +36,7 @@ class LiveHistoryTests(unittest.TestCase):
                     self.assertIn(parent['id'],node['parents'])
                     self.assertEqual(len(node['parents']),2)
                     self.assertEqual(node['parameters']['target'],{'feature':parent['id']})
-                snapshots=[import_transfer((history.preview.folder/f['geometry']).read_bytes()).fork_part(0) for f in extrusions]
+                snapshots=[replay(history.preview.folder, f['geometry']) for f in extrusions]
                 self.assertAlmostEqual(snapshots[0].volume(),1000)
                 self.assertAlmostEqual(snapshots[1].volume(),1200)
                 self.assertAlmostEqual(snapshots[2].volume(),1000)
@@ -83,7 +93,7 @@ class LiveHistoryTests(unittest.TestCase):
                 self.assertEqual(data['features'][2]['parents'], [2])
                 self.assertEqual(data['features'][1]['parents'], [1])
                 self.assertEqual(data['parts'][0]['feature'], 3)
-                snapshots = [import_transfer((preview.folder / feature['geometry']).read_bytes()).fork_part(0)
+                snapshots = [replay(preview.folder, feature['geometry'])
                              for feature in data['features']]
                 self.assertAlmostEqual(snapshots[0].area(), 200, places=5)
                 self.assertAlmostEqual(snapshots[1].volume(), 600, places=5)
@@ -124,3 +134,65 @@ class LiveHistoryTests(unittest.TestCase):
             self.assertEqual([p['feature'] for p in data['parts']], [1, 3])
             self.assertEqual(data['features'][1]['parents'], [1])
             self.assertEqual(data['features'][1]['geometry'], data['features'][0]['geometry'])
+
+    def test_delta_history_checkpoints_branching_and_replay(self):
+        with tempfile.TemporaryDirectory() as root:
+            history = BuildHistory(LivePreview(root)).start()
+            try:
+                part = Sketch.rectangle(160, 100).extrude(8)
+                expected = []
+                for i in range(20):
+                    part.hole([Location.translation(-70+7*i, 0, 8)], radius=2)
+                    expected.append((history.features[-1]['geometry'], part.volume()))
+                # Replay in reverse order: selection must not depend on current frame.
+                chains = 0
+                for filename, volume in reversed(expected):
+                    restored = replay(history.preview.folder, filename)
+                    self.assertTrue(restored.is_valid())
+                    self.assertAlmostEqual(restored.volume(), volume, places=5)
+                    if filename.startswith('chain-'):
+                        chains += 1
+                        self.assertLessEqual(len(json.loads((history.preview.folder/filename).read_text())['changes']), 8)
+                self.assertGreater(chains, 10)
+                self.assertLess(chains, 20)  # Periodic full checkpoints.
+                part.set_name('renamed')
+                part.set_colour((1, 0, 0))
+                branch = part.fork()
+                branch.move_by(Location.translation(0, 0, 10))
+                restored = replay(history.preview.folder, history.features[-1]['geometry'])
+                self.assertAlmostEqual(restored.bounding_box().min()[2], 10)
+                self.assertAlmostEqual(part.bounding_box().min()[2], 0)
+                with patch('golf_py.transfer_change', side_effect=RuntimeError('unsupported')):
+                    branch.move_by(Location.translation(0, 0, 10))
+                self.assertTrue(history.features[-1]['geometry'].startswith('feature-'))
+                self.assertAlmostEqual(replay(history.preview.folder, history.features[-1]['geometry']).bounding_box().min()[2], 20)
+            finally:
+                history.finish()
+            self.assertFalse(history.geometry_sources)
+
+    def test_single_part_placement_uses_delta_after_fork_and_compound_cut(self):
+        from cnc.geometry import profiles as P
+        with tempfile.TemporaryDirectory() as root:
+            history = BuildHistory(LivePreview(root)).start()
+            try:
+                part = P.extrude(P.rectangle(-40,40,-25,25),'z',0,8)
+                cut = P.extrude(Sketch.circle(5),'z',-1,9,target=part,operation='cut')
+                branch = cut.fork()
+                placed = branch.placed_at([Location.translation(10,20,30)])[0]
+                feature = history.features[-1]
+                self.assertTrue(feature['geometry'].startswith('chain-'))
+                restored = replay(history.preview.folder, feature['geometry'])
+                self.assertAlmostEqual(restored.volume(), placed.volume(), places=5)
+                for a,b in zip(restored.bounding_box().min(),placed.bounding_box().min()):
+                    self.assertAlmostEqual(a,b,places=5)
+                descriptor = json.loads((history.preview.folder/feature['geometry']).read_text())
+                self.assertLess((history.preview.folder/descriptor['changes'][0]).stat().st_size,
+                                (history.preview.folder/descriptor['base']).stat().st_size)
+                # A multi-instance result still needs a complete model, not a
+                # single-part change accidentally applied to the wrong instance.
+                copies = placed.placed_at([Location.translation(0,0,0),Location.translation(100,0,0)])
+                multi = history.features[-1]['geometry']
+                self.assertTrue(multi.startswith('feature-'))
+                self.assertEqual(import_transfer((history.preview.folder/multi).read_bytes()).num_parts(),2)
+            finally:
+                history.finish()

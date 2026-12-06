@@ -1,4 +1,5 @@
 """Live modelling history. Wrap any Golf script in ``with live_build(globals()):``."""
+from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
@@ -55,6 +56,7 @@ class BuildHistory:
         self.features = []
         self.parts = {}
         self.heads = {}
+        self.geometry_sources = OrderedDict()  # Bounded native predecessors for delta export.
         self.sketches = {}  # Keep identities alive during the run; released on finish.
         self.originals = []
         self.lock = threading.RLock()
@@ -143,11 +145,11 @@ class BuildHistory:
             del frame
         return None
 
-    def _geometry(self, value):
+    def _geometry(self, value, parents=()):
         """Save immutable operation results before later in-place edits change them."""
         if not self.preview.enabled:
             return None
-        from golf_py import Group, export_transfer
+        from golf_py import Group, export_transfer, transfer_change
         bodies = []
         def collect(item):
             if isinstance(item, self.Sketch):
@@ -162,20 +164,59 @@ class BuildHistory:
             if not bodies:
                 return None
             group = Group('Operation')
-            for i, body in enumerate(bodies):
+            for body in bodies:
                 copy = body.fork()
-                copy.set_name(f'Result {i+1}')
-                copy.set_colour((.42, .65, .86))
                 group = group.with_part(copy)
             transfer = export_transfer(group)
-        # Identical transfers share an artifact. Files are immutable and
-        # independent of the live manifest, so old selections remain valid.
-        filename = f'feature-{hashlib.sha256(transfer).hexdigest()}.js'
+        def store_bytes(data, prefix='feature-'):
+            filename = f'{prefix}{hashlib.sha256(data).hexdigest()}.js'
+            path = self.preview.folder / filename
+            if not path.exists():
+                temporary = path.with_suffix('.tmp')
+                temporary.write_bytes(data)
+                os.replace(temporary, path)
+            return filename
+
+        # Native placement operations return a list even for one result.
+        # A one-part list has the same transfer identity as a scalar result.
+        part = bodies[0] if len(bodies) == 1 and not isinstance(value, self.Sketch) else None
+        chain = None
+        if part is not None:
+            # Keep the exported checkpoint fork untouched. Python has no native
+            # snapshot handle with the original version identity, so each delta
+            # is cumulative from that checkpoint, not from another fork.
+            # New checkpoints bound cumulative growth and support random access.
+            for parent in parents:
+                source = self.geometry_sources.get(self.features[parent-1].get('geometry'))
+                if source is None:
+                    continue
+                before, base, depth = source
+                if depth >= 8:
+                    continue
+                try:
+                    with self.suspended():
+                        delta = transfer_change(before, part)
+                    if len(delta) + 1024 >= len(transfer):
+                        continue
+                    change = store_bytes(delta, 'delta-')
+                    chain = (before, base, [change], depth + 1)
+                    break
+                except Exception:
+                    # Unrelated constructions and unsupported edits stay full models.
+                    continue
+        if chain:
+            snapshot, base, changes, depth = chain
+            filename = store_bytes(json.dumps(dict(format='golf-history-chain-v1',
+                                                   base=base, changes=changes)).encode(), 'chain-')
+        else:
+            filename = store_bytes(transfer)
+            snapshot, base, depth = copy, filename, 0
         path = self.preview.folder / filename
-        if not path.exists():
-            temporary = path.with_suffix('.tmp')
-            temporary.write_bytes(transfer)
-            os.replace(temporary, path)
+        if part is not None:
+            self.geometry_sources[filename] = (snapshot, base, depth)
+            self.geometry_sources.move_to_end(filename)
+            while len(self.geometry_sources) > 128:
+                self.geometry_sources.popitem(last=False)
         metadata = path.with_suffix('.meta.js')
         if not metadata.exists():
             from cnc.feature_preview import describe_parts
@@ -231,7 +272,7 @@ class BuildHistory:
                 geometry = (self.features[node['parents'][0]-1].get('geometry')
                             if cls is self.Part and name == 'fork' and len(node['parents']) == 1 else None)
                 if geometry is None:
-                    geometry = self._geometry(result if result is not None else args[0] if args else None)
+                    geometry = self._geometry(result if result is not None else args[0] if args else None, node['parents'])
                 geometry_error = None
             except Exception as error:
                 # A display/export failure must not abort a modelling operation.
@@ -312,6 +353,7 @@ class BuildHistory:
             archive = self.preview.folder / f'history-v{self.version}.json'
             archive.write_bytes((self.preview.folder / 'history.js').read_bytes())
         self.sketches.clear()
+        self.geometry_sources.clear()
         self.preview.history = None
         _ACTIVE_HISTORY.reset(self.active_token)
 

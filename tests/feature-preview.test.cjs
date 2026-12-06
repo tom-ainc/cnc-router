@@ -48,6 +48,31 @@ const fs = require('node:fs');
   assert.equal(cameraFits,1,'Framing starts before the slow comparison input loads');
   assert.equal(scene.find(m=>m.name==='result.js').hidden,false,'The result is shown without waiting for inputs');
   releaseInput();await operation;stagePreview.clear();
+  const replayModels=[];
+  const replayViewer={camera:{fit(){}},async load(file){
+    const model={source:await file.text(),hidden:false,children:[],changes:[],style(){},async remove(){this.removed=true;},async applyChange(bytes){
+      assert.equal(this.hidden,true,'Checkpoint stays hidden during replay');
+      const change=new TextDecoder().decode(bytes);
+      if(change==='fail')throw Error('Replay failed');
+      this.changes.push(change);
+    }};
+    replayModels.push(model);return model;
+  }};
+  const payloads={'feature-aa.js':'base','delta-bb.js':'hole','delta-cc.js':'fail',
+    'chain-dd.js':JSON.stringify({format:'golf-history-chain-v1',base:'feature-aa.js',changes:['delta-bb.js']}),
+    'chain-ee.js':JSON.stringify({format:'golf-history-chain-v1',base:'feature-aa.js',changes:['delta-cc.js']})};
+  const replayPreview=createFeaturePreview({viewer:replayViewer,fetchFile:async url=>{
+    const text=payloads[url.split('/').at(-1)];return text===undefined?{ok:false,status:404}:{ok:true,arrayBuffer:async()=>new TextEncoder().encode(text)};
+  }});
+  await replayPreview.show(['chain-dd.js']);
+  assert.equal(replayModels.at(-1).source,'base');assert.deepEqual(replayModels.at(-1).changes,['hole']);
+  await replayPreview.show(['feature-aa.js']);
+  const checkpoint=replayModels.at(-1);assert.deepEqual(checkpoint.changes,[],'Backward selection reconstructs the checkpoint');
+  await assert.rejects(replayPreview.show(['chain-ee.js']),/Replay failed/);
+  assert.equal(checkpoint.hidden,false,'Failed delta keeps the previous frame visible');
+  assert.equal(replayModels.at(-1).removed,true,'Failed staged replay is disposed');
+  replayPreview.clear();
+  console.log('PASS: checkpoint/delta replay, backward selection and failure cleanup');
   console.log('PASS: atomic replay frame replacement and early result framing');
   console.log('PASS: empty rollback frames and per-part snapshot visibility');
   console.log('PASS: operation preview selection races, clearing and error recovery');
