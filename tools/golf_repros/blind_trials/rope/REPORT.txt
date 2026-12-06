@@ -1,0 +1,34 @@
+Construction
+------------
+cable.py is directly runnable with `golf run cable.py` in this directory.
+One circular profile (radius 2.5 mm, plane normal +Y) sweeps along a single
+five-segment tangent path: three exact lines and two exact three-point circular
+arcs. Construction coordinates are local; the finished part is translated by
+(1200,600,200), giving the requested world-space centreline.
+
+Attempts and failures
+--------------------
+The first construction attempted succeeded. No alternative geometric construction
+was attempted, and there were no modelling failures. No repository source, tickets,
+history, repro scripts, or other agents' work was consulted. No repository files or
+repository Live state were changed. Installed Golf skill/API documentation was used.
+
+Validation actually performed
+-----------------------------
+1. Ran cable.py through isolated native golf_py with validate.py.
+   is_valid=True; num_solids=1; volume=15985.979793148146 mm^3.
+   Asserted volume equals pi*2.5^2*(500+100*pi) to relative tolerance 1e-6.
+   Bounding box min=(1097.5,447.5,197.5), max=(1202.5,752.5,302.5),
+   apart from about 2.5e-12 mm floating-point variation.
+   closed_mesh(0.1,10) produced 8766 points and 17528 triangles,
+   zero open edges and zero mesh issues.
+2. Ran `golf run cable.py --label blind-rope` here successfully.
+   Golf's part, shells, mesh and structure validation layers all passed;
+   1 solid, 0 sheets, 0 wireframes, 7 faces, 6 edges, 6 vertices.
+   Integral convergence=True; no metric errors and no warnings.
+   Exported STEP and transfer plus four-view preview in golf_out/v0001_blind-rope/.
+3. Visually inspected the actual four-view preview: two semicircular bends in
+   orthogonal planes, straight connecting portions, and round circular end caps.
+
+Golf version: 0.1.0.dev20261203064723
+Build: 47e74703b9041eb38422ad1a618821a6, protocol 5, channel nightly.
