@@ -102,5 +102,4 @@ require("R83", "Left alone where it starts, the simulated tool tip shall move no
 for _k, _q in {**SIM_V["conv"], **SIM_V.get("conv_pfail", {})}.items():
     require("R84", "Halving the solver's time step shall change no simulated result by more than 2 %",
             _q["change"], "<=", 2.0, "%", case=f"{_k}: {_q['dt']:.4g} to {_q['half']:.4g}", evidence=ev_v, of=["P"])
-json.dump(SIM_P, open("sim_params.json", "w"))
 print("verification", json.dumps(SIM_V)[:600], f"{SIM_R['_ms_verify']} ms")

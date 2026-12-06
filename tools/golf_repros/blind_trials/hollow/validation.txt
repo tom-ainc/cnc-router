@@ -1,0 +1,10 @@
+solids 1 sheets 0
+validation []
+volume 21237.166338335617 expected 21237.166338267
+bounds (-20.00000000002, -20.00000000002, -1.5421561597173117e-13) (22.000000000012, 20.00000000002, 40.00000000000016)
+mesh open edges []
+faces 4
+end verified 0 radii [11.999999999921464, 20.0] annulus area 804.247719320669
+end verified 40 radii [6.999999999061714, 12.0] annulus area 298.4513020996406
+through-core intersection solids 0
+all checks passed

@@ -1,6 +1,7 @@
 // Native in-progress geometry overlay for the pinned Golf Live viewer.
-export function startRouterPreview({ viewer, status, viewport, currentVersion, existingModel = () => null, onPreview = () => {}, fetchFile = fetch }) {
+export function startRouterPreview({ viewer, status, viewport, currentVersion, existingModel = () => null, onPreview = () => {}, fetchFile = fetch, source = () => './router-preview/state.js' }) {
   let run, ignoredRun, baseline, models = [], loaded = new Set(), moved = false, disposed = false;
+  let cameraHeld = false;
   let active = false, previousModel, previousHidden, selected = [], assemblies = [], pendingFit = false;
   const movedByUser = () => { moved = true; };
   viewport.addEventListener('pointerdown', movedByUser);
@@ -15,14 +16,17 @@ export function startRouterPreview({ viewer, status, viewport, currentVersion, e
     const matches = assemblies.filter(a => a.parts.some(name => selected.includes(name)));
     const files = new Set(matches.flatMap(a => a.chunks));
     for (const {file, model} of models) model.hidden = files.size > 0 && !files.has(file);
-    if (fit) {
+    if (fit && !cameraHeld) {
       pendingFit = files.size > 0 && [...files].some(file => !loaded.has(file));
       viewer.camera.fit();
     }
     return matches;
   }
   const controller = {
+    reset() {clear();run=undefined;ignoredRun=undefined;},
     get active() { return active; },
+    holdCamera() {cameraHeld=true;moved=true;pendingFit=false;},
+    get models() { return models.map(entry => entry.model); },
     beforePresent(number, presentation = {}) {
       selected = presentation.parts || [];
       pendingFit = true;
@@ -37,12 +41,18 @@ export function startRouterPreview({ viewer, status, viewport, currentVersion, e
     },
   };
   async function poll() {
+    const url = source();
     try {
-      const response = await fetchFile('./router-preview/state.js', { cache: 'no-store' });
+      if (!url) {if(active)clear();return;}
+      const response = await fetchFile(url, { cache: 'no-store' });
       if (!response.ok) return;
       const state = await response.json();
+      if (url !== source()) return;
       if (state.run === ignoredRun) return;
       const saved = currentVersion();
+      // Server state has not arrived yet. Do not flash a stale build over the
+      // saved model (null is a known project with no saved version).
+      if (saved === undefined) return;
       if (saved != null && saved !== state.baseline_version) {
         ignoredRun = state.run; clear(); return;
       }
@@ -58,7 +68,7 @@ export function startRouterPreview({ viewer, status, viewport, currentVersion, e
         const data = await transfer.arrayBuffer();
         if (disposed) return;
         const model = await viewer.load(new File([data], 'preview.golf-transfer'));
-        if (disposed || state.run === ignoredRun) { model.hidden = true; await model.remove(); return; }
+        if (disposed || state.run === ignoredRun || url !== source()) { model.hidden = true; await model.remove(); return; }
         if (!active) {
           previousModel = existingModel();
           if (previousModel) { previousHidden = previousModel.hidden; previousModel.hidden = true; }

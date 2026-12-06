@@ -63,7 +63,7 @@ BASE_H = 100.0          # floor frame RHS height
 X_PARK_GAP = 40.0       # parked gantry clears the sheet edge by this
 
 # Drives
-X_PINION_PCD = 31.83    # m1.5 20T helical pinion (19.5 deg helix): 1.5 x 20 / cos 19.5
+X_PINION_PCD = 1.5 * 20 / math.cos(math.radians(19.5))  # exact transverse pitch diameter
 RACK_W, RACK_H, RACK_SHIM = 17.0, 17.0, 3.0   # m1.5 helical rack section; it sits on a 3 mm shim
 RACK_OFF = 60.0         # rack centre from its rail centre, outwards (teeth face away from the rail)
 PIN_FACE = 15.0         # pinion face width: narrower than the 17 mm rack so it stays clear of the rack's land

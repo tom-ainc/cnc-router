@@ -1,0 +1,60 @@
+Reusable Golf example
+=====================
+Run from /tmp/blind-golf-runner:
+    golf run parts/bracket.py
+
+Implementation
+- bracket_tools/geometry.py constructs a centred 40 x 30 x 5 mm plate,
+  with two diameter-4 through holes centred at x=-10/+10, y=0.
+- bracket_tools/output.py owns flushed progress printing and the display helper.
+- parts/bracket.py wires the helpers to Golf's injected Part, Location and show.
+- golf init initialized only this isolated project. No Live server was started.
+
+Installed CLI tested:
+golf 0.1.0.dev20261203064723
+build 47e74703b9041eb38422ad1a618821a6, protocol 5, channel nightly
+This matches the init-copied design-once/golf.json.
+
+First implementation and failures
+1. Ordinary `from bracket_tools.geometry import make_plate` and imports from
+   bracket_tools.output failed during prepare: "no module named 'bracket_tools'
+   is installed". No modelling happened.
+2. Replaced local static imports with importlib.import_module after setting
+   sys.path. Preparation then rejected indirect show invocation with no_show:
+   "the script never calls show(part), so it gives no parts".
+3. Passed `lambda part, name: show(part, name)` to the display helper, providing
+   a syntactically visible show call. Runtime then failed ModuleNotFoundError
+   because sys.path entry "." did not find the project package in the worker.
+4. Derived the absolute project root from Path(__file__).resolve().parents[1].
+   The exact requested command succeeded without installation or environment
+   variables. Geometry and output helpers remain separate reusable modules.
+
+Verification
+- Exact command succeeded twice normally; latest version is v0004_bracket.
+- Validation passed all four layers; one solid, no reported geometry errors.
+- Bounding dimensions 40 x 30 x 5 mm; volume 5874.336293856408 mm^3.
+- `golf features bracket` confirmed two diameter-4, depth-5 Through holes.
+- Visually inspected generated v0002_bracket/preview.png: plate and two holes.
+- show registered the part; Golf produced preview, STEP and model transfer.
+  No claim of a Live/browser display is made.
+
+Terminal progress: important limitation
+The helper calls print(..., flush=True) before modelling, after modelling and
+after show, but Golf captures these messages into the final JSON `output`.
+They do NOT stream as individual progress lines during modelling.
+To verify, verify_progress.py temporarily inserted a 3-second modelling delay,
+ran exactly ["golf", "run", "parts/bracket.py"], timestamped both pipes, and
+restored geometry.py in finally. See progress-observation.json for raw evidence:
+prepare stderr at 3.677s; script stderr at 3.693s; measure stderr at 6.701s;
+all stdout, including application progress, first appeared at 8.078s.
+Golf's own phase messages therefore provide live terminal feedback, while the
+script's before/after messages are visible only on completion. This does not
+satisfy a stronger requirement for live custom progress. No terminal escape or
+worker-protocol bypass was attempted. The final normal rerun contains no delay.
+The delayed subprocess run used a software renderer fallback and still passed;
+normal CLI runs used the NVIDIA GPU.
+
+Isolation
+Inspected installed Golf help/docs and this new /tmp project's generated files.
+Did not inspect router project code/history/repro scripts or other agents' work;
+did not modify that repository or its Live state. No git commands were used.

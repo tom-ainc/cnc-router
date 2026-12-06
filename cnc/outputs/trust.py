@@ -5,6 +5,9 @@ from cnc import simulation as SIM
 import se as _se
 from cnc.checks.dynamics import SIM_P
 
+with open("sim_params.json", "w") as _params_file:
+    json.dump(SIM_P, _params_file)
+
 # ---- how far each result can be trusted (se.report): who set each requirement, what its check rests on
 _M = _se._m()
 STATED = {"R1", "R2", "R3", "R4", "R6", "R7", "R8", "R57", "R58", "R64"}       # the user's words, sketch or answers

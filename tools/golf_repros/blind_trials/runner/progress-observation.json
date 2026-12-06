@@ -1,0 +1,187 @@
+{
+  "command": "golf run parts/bracket.py",
+  "temporary_delay_seconds": 3,
+  "exit_code": 0,
+  "events": [
+    {
+      "seconds": 3.677,
+      "stream": "stderr",
+      "text": "golf: prepare\n"
+    },
+    {
+      "seconds": 3.693,
+      "stream": "stderr",
+      "text": "golf: script\n"
+    },
+    {
+      "seconds": 6.701,
+      "stream": "stderr",
+      "text": "golf: measure\n"
+    },
+    {
+      "seconds": 6.702,
+      "stream": "stderr",
+      "text": "golf: mesh\n"
+    },
+    {
+      "seconds": 6.704,
+      "stream": "stderr",
+      "text": "golf: validate\n"
+    },
+    {
+      "seconds": 6.704,
+      "stream": "stderr",
+      "text": "golf: step\n"
+    },
+    {
+      "seconds": 6.705,
+      "stream": "stderr",
+      "text": "golf: render\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "{\n  \"assembly\": null,\n  \"changes\": {\n    \"added\": [],\n    \"parameters\": {},\n    \"parts\": {},\n    \"removed\": [],\n    \"since\": 2\n  },\n  \"clashes\": [],\n  \"current\": true,\n  \"diffs\": [],\n  \"folder\": \"golf_out/v0003_bracket\",\n  \"kind\": \"definition\",\n  \"label\": \"bracket\",\n  \"output\": \"Starting plate modelling: 40 x 30 x 5 mm, two diameter-4 holes\\nPlate modelling complete\\nPlate submitted to Golf display\\n\",\n  \"parameters\": {},\n  \"parts\": [\n    {\n      \"colour\": null,\n      \"diff\": null,\n      \"group\": null,\n      \"groups\": [],\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "      \"metrics\": {\n        \"area\": 3175.398223686154,\n        \"bounding_box\": {\n          \"max\": [\n            20.0,\n            15.0,\n            2.5000000000000018\n          ],\n          \"min\": [\n            -20.0,\n            -15.0,\n            -2.5\n          ],\n          \"size\": [\n            40.0,\n            30.0,\n            5.000000000000002\n          ]\n        },\n        \"centre\": [\n          1.9353137449844983e-17,\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "          -1.3681379959394151e-17,\n          -4.131805985488036e-18\n        ],\n        \"converged\": true,\n        \"edges\": 16,\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "        \"errors\": [],\n        \"faces\": 8,\n        \"sheets\": 0,\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "        \"solids\": 1,\n        \"vertices\": 12,\n        \"volume\": 5874.336293856408,\n        \"wireframes\": 0\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "      },\n      \"name\": \"bracket\",\n      \"step\": {\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "        \"file\": \"parts/bracket.step\"\n      },\n      \"validation\": {\n        \"counts\": {\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "          \"edges\": 16,\n          \"faces\": 8,\n          \"sheets\": 0,\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "          \"solids\": 1,\n          \"vertices\": 12,\n          \"wireframes\": 0\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "        },\n        \"failed\": null,\n        \"layers\": [\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "          {\n            \"findings\": [],\n            \"kinds\": {},\n            \"layer\": \"part\",\n            \"passed\": true\n          },\n          {\n            \"findings\": [],\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "            \"kinds\": {},\n            \"layer\": \"shells\",\n            \"passed\": true\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "          },\n          {\n            \"findings\": [],\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "            \"kinds\": {},\n            \"layer\": \"mesh\",\n            \"passed\": true\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "          },\n          {\n            \"findings\": [],\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "            \"kinds\": {},\n            \"layer\": \"structure\",\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "            \"passed\": true\n          }\n        ],\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "        \"valid\": true\n      }\n    }\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "  ],\n  \"paths\": {\n    \"model.golf-transfer\": \"golf_out/v0003_bracket/model.golf-transfer\",\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "    \"parts/bracket.step\": \"golf_out/v0003_bracket/parts/bracket.step\",\n    \"preview.png\": \"golf_out/v0003_bracket/preview.png\"\n  },\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "  \"preview\": {\n    \"file\": \"preview.png\",\n    \"renderer\": {\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "      \"adapter\": \"llvmpipe (LLVM 23.1.5, 256 bits)\",\n      \"backend\": \"vulkan\",\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "      \"fallback\": [\n        \"gpu: no hardware GPU adapter on Vulkan, Metal or DX12 was found; wgpu found only llvmpipe (LLVM 23.1.5, 256 bits) (Vulkan, Cpu)\"\n      ],\n      \"level\": \"software\",\n      \"name\": \"cinema\",\n      \"software\": true\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "    },\n    \"views\": [\n      \"top\",\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "      \"front\",\n      \"right\",\n      \"iso\"\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "    ]\n  },\n  \"script_images\": null,\n  \"source\": null,\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "  \"status\": \"ok\",\n  \"step_imports\": [],\n  \"transfer\": {\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "    \"file\": \"model.golf-transfer\"\n  },\n  \"version\": 3,\n"
+    },
+    {
+      "seconds": 8.078,
+      "stream": "stdout",
+      "text": "  \"warnings\": [],\n  \"worker\": \"local\"\n}\n"
+    }
+  ]
+}

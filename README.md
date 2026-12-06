@@ -2,7 +2,7 @@
 
 The Python tools use [uv](https://docs.astral.sh/uv/) and a pinned Golf nightly
 with the collision and system simulation APIs. The current release is
-`0.1.0.dev20261201013705`. Run commands from the repository root. uv creates
+`0.1.0.dev20261203064723`. Run commands from the repository root. uv creates
 `.venv` and installs the locked dependencies automatically; no global Golf
 installation or manual `PYTHONPATH` is needed.
 
@@ -16,10 +16,22 @@ Use `uv run golf` to run the design with the project's pinned nightly. Plain
 `golf` may resolve to an older global installation: `0.1.0-rc.28`, for example,
 lacks the required `golf_py.Simulation` API. Alternatively, activate `.venv`
 before using `golf run router.py`. Omit `--no-preview` to also render a preview.
-Full builds include dynamics verification and recording generation and can exceed
+`router.py` builds and displays geometry only; it does not run requirement checks,
+dynamics qualification, or regenerate reports. Geometry builds can still exceed
 Golf's default 120-second script timeout. This project's `golf_project.json` sets
 `settings.timeout-script` to 1800 seconds, so plain `golf run router.py` has
 30 minutes too. The explicit flag above also works with fresh project metadata.
+Run the full design qualification separately as Python tests:
+
+```sh
+uv run python -m unittest tests.test_router_requirements
+```
+
+This expensive integration suite runs the existing clearance, dynamics, structure,
+electrical, and assembly requirements without recording feature history or writing
+page/report outputs. Failing or unverified requirements fail the tests; requirements
+explicitly reserved for physical inspection remain marked as such.
+
 `router.py` logs each stage's start, completion, elapsed time, and any failure,
 with timestamps and flushed output.
 Router progress is mirrored to the launcher's terminal. Long stages emit a
@@ -39,7 +51,8 @@ uv run python tools/live_router.py
 ```
 
 Then run `uv run golf run router.py --no-preview --timeout-script 1800` in another
-terminal. The launcher uses `GOLF_LIVE_ASSETS` with a local copy of Golf's UI;
+terminal. The viewer-only page source lives in `tools/live/` (HTML, CSS and JS),
+with no thread/chat panel. The launcher uses `live open --dev-assets ... --full` to serve it;
 installed Golf files are unchanged. It restarts an idle Live server and prints
 its URL. Use that URL (reload an already open page after restarting).
 
@@ -48,11 +61,158 @@ starting with the floor frame. Bodies that receive later mounting holes wait
 until those modifications are complete. The viewer polls for new parts during execution, preserves manual
 camera movement, and replaces the preview with the saved version when it is ready.
 Failed builds keep their partial preview with a failure label. Text logs stay in
-the terminal and `output.txt`. Each displayed assembly gets one named Live thread while its parts stream in; selecting that thread focuses its geometry.
+the terminal and `output.txt`. Assembly thread events remain part of the Live protocol; the page shows the
+whole growing model, with connection status and a Fit view button.
 Deleting `golf_out` is safe: the next router run recreates preview assets and
 geometry without starting a server. To view them, start the adapter above again;
 plain `golf live open` uses the stock UI. Deleted saved versions must be rebuilt.
 The stock `golf live` page alone does not stream `show()` geometry during a run.
+
+The router is modelled with sketch-based features: rectangular and circular
+pads, hollow-section extrusions, revolved lathe profiles, lofts and machining
+cuts. Solid primitive constructors are not used, including for clearance
+envelopes and fasteners. Purchased motor STEP geometry remains imported.
+
+Constant-section components use complete profiles: openings, rail grooves,
+fork slots and through-hole patterns belong to the sketch before extrusion.
+Stepped shafts, bearing housings and sheaves use a single revolved axial section.
+Blind holes, counterbores, cross-drilling and cooling pockets remain separate
+machining features; weldments and formed trays retain their distinct sections.
+`cnc/geometry/profiles.py` defines the datum conventions: profile coordinates
+are YZ for X extrusions, XZ for Y extrusions, and XY for Z extrusions.
+`profiles.extrude(section, axis, start, end, target=part, operation='join'|'cut')`
+applies the extrusion to an existing part; omit the target for a new body.
+`profiles.pad(positioned_sketch, distance, ...)` supplies the same operation on
+an arbitrary sketch plane. Both return a new native Part without changing the
+target. The pinned Golf API has no native boolean-extrude option, so the helper
+performs the kernel extrusion/boolean internally while recording one **Extrude ·
+Join/Cut** history feature with the sketch and target as parents. Box/circle
+helpers pass these options through. Regenerate the router to capture the simpler
+history; existing saved histories are unchanged.
+
+The Build panel fills in an assembly tree and feature history during execution.
+New history recordings store full geometry checkpoints plus Golf `transfer_change`
+deltas when smaller. Each delta refers directly to its checkpoint; a new checkpoint
+is written after at most eight edits. Sketches, multiple-body results, and edits
+without compatible native lineage use full snapshots. Selecting a feature loads
+its checkpoint and applies its delta while hidden, then replaces the previous frame.
+Existing full-snapshot histories remain supported; this does not prune old files.
+
+Its interaction model follows Solidcraft's Browser and History: selection,
+visibility, history scope, and the build marker are separate. Click a part or
+assembly to highlight it and scope its history; the last operation scrolls into
+view without changing geometry or moving the camera. The Router root covers the
+whole design. Breadcrumbs above the timeline move out to parent scopes and back
+in. Ctrl/Command-click toggles selections and Shift-click selects a range.
+
+Eye controls (or V on a tree row) hide/show the selected rows; isolate restores
+the prior visibility when toggled off. Visibility persists across refreshes.
+Disconnected exported bodies, including every cable-chain link, share their
+logical part's controls and show a body count. Selection never isolates geometry.
+
+Click an operation to select it independently of the draggable history marker.
+First/back/play/forward/last move the marker through the displayed history;
+operations after it are faded. The current geometry stays visible while the next snapshot loads, then the
+complete frame replaces it. Operation framing starts from the result without
+waiting for comparison inputs; revisits reuse cached framing. Playback waits for
+each snapshot and pauses for
+half a second before advancing. Transport follows the current scope while keeping
+the global operation order; **All components → End** restores the completed assembly. The draggable marker and transport controls move through operations.
+Double-click an operation to isolate and frame its geometry and open a movable
+CAD-style parameter window. Sketches face the camera on their construction plane, with the ground grid hidden.
+The window shows recorded dimensions, input geometry, placements, and grouped
+sketch construction fields. These values are read-only; incomplete older records
+are shown as recorded. **Done**, Close, or Escape restores the prior history and
+manual visibility and the camera position from before inspection, without changing
+the history marker. Framing, Fit, and returning to the saved camera use a smooth
+transition; switching between inspected operations moves directly to the next
+operation and keeps the original return view. Dragging or scrolling interrupts
+the transition. The ground grid returns to its
+previous visibility.
+The floating operation inspector shows the recorded operation comparison:
+previous faces grey, additions green, cuts orange, and removed/moved faces ghosted.
+Sketches use lines on a faint grid in their final modelling plane. Construction
+and placement steps of a sketch are grouped into one entry. Long timelines
+render only visible icons and support Left/Right/Home/End keyboard navigation.
+
+The ground grid and camera framing stay stable throughout history navigation;
+Fit is explicit. View-cube Home performs one smooth isometric fit of all
+currently visible geometry, respecting hidden parts and operation isolation. This is read-only execution history, not an editable rollback
+model: editing, suppression and reordering require changes to the Golf script.
+Older histories without snapshots need a rebuild for history playback.
+`router.py` and the direct rack preview already capture history. Other root-level
+Golf scripts can opt in with one context manager:
+
+```python
+from cnc.live_history import live_build
+
+with live_build(globals()):
+    plate = Sketch.rectangle(20, 10).extrude(3)
+    plate.hole([Location.translation(0, 0, 3)], radius=1)
+    show(plate, "frame.plate", group="Machine")
+```
+
+Standard Part and Sketch modelling calls are recorded automatically inside that
+scope, including calls in imported helpers. Native queries and rendering/export
+internals are excluded. Capture restores native methods when the scope exits.
+History is generated in `golf_out` alongside the streamed geometry.
+
+The Live page has a tab bar across the top. `router.py` is Home and shows the
+latest complete assembly, including component replacements. Other scripts live
+in the dropdown. A new `golf run` promotes its script into the bar with a spinner
+and build phase, without changing the selected tab. It stays there after the run
+and across refreshes until you visit it and close it with ×. Closing returns it
+to the dropdown; a later run promotes it again. Geometry and feature history
+stream into the script's tab.
+Component tabs show the regenerated parts; each tab keeps its own model/history
+snapshot and camera. The selected script is stored in the URL fragment so it
+survives refresh. Failed runs remain visible with a failure indicator and retain
+the last successful model for that script.
+
+All geometry definition files are directly runnable from the repository root:
+
+| Command | Geometry shown |
+| --- | --- |
+| `golf run cnc/parts/items.py` | Complete detailed assembly, without checks or simulations |
+| `golf run cnc/parts/detail.py` | Mechanical components |
+| `golf run cnc/parts/electrical.py` | Electrical/pneumatic components and their machined mounting parts |
+| `golf run cnc/parts/floor.py` | Floor frame and feet |
+| `golf run cnc/parts/rope.py` | Counterweight rope |
+| `golf run cnc/parts/pinion.py` | Both X-drive pinions |
+| `golf run cnc/parts/fasteners.py` | Representative fasteners |
+| `golf run cnc/geometry/profiles.py` | Example plate, tube and turned profiles |
+| `golf run cnc/geometry/shapes.py` | Basic envelope shape examples |
+| `golf run cnc/geometry/motor.py` | Catalogue motor and clearance envelope |
+| `golf run cnc/geometry/bed.py` | Fixed bed envelopes |
+| `golf run cnc/geometry/moving.py` | Moving assembly envelopes |
+| `golf run cnc/geometry/world.py` | World-placed bed, base and feet envelopes |
+| `golf run cnc/geometry/pose.py` | Complete posed clearance envelopes |
+
+Detailed component scripts stream parts and replace their named outputs in the
+saved assembly, preserving unrelated components. Helper and envelope scripts
+show standalone examples. Importing these modules from the full design does not
+call `show()`.
+
+The rope definition is directly runnable: `golf run cnc/parts/rope.py` rebuilds
+the swept rope and replaces `gantry_frame.rope` in the latest saved router
+assembly. Other components retain their geometry, colours and grouping. The
+definition uses the same world placement as the full router build. If no router
+has been saved yet, it shows the rope alone.
+
+Component definitions can use `cnc.live_update.update_components(globals(),
+{"component.name"}, root=repo_root)` and call `show()` for each declared
+replacement. Successful component updates become the base for subsequent ones;
+unrelated standalone runs do not replace that base. Histories are archived per
+version so subsequent updates retain the other components' recorded features.
+Older saved versions without an archive retain their geometry; rebuilding the
+router records their history again.
+
+`golf run cnc/parts/pinion.py` similarly regenerates both X-drive pinions in
+place. Their sampled involute profiles use the rack's normal module and pressure
+angle, opposite helix hands on the two drives, and a tooth phase derived from
+the rack's global origin and face height. The model includes 0.08 mm transverse
+backlash. Meshing tests check both hands through a full tooth pitch and verify
+that an intentionally incorrect half-tooth phase collides.
 
 Open the URL printed by the server for the viewer. Simulation runs in Python/Golf;
 its regression tests use frozen legacy reference data and do not require Node.

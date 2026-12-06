@@ -1,6 +1,6 @@
 """Start Golf Live with incremental router geometry: uv run python tools/live_router.py."""
-import os
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,28 +14,59 @@ def prepare_assets(package, root=ROOT):
     source = Path(package) / 'live'
     target = root / 'golf_out/live-assets'
     target.mkdir(parents=True, exist_ok=True)
+    # Keep the complete installed runtime: new Golf releases also require stage
+    # and component assets before accepting a custom asset root. Overlay our UI.
     shutil.copytree(source, target, dirs_exist_ok=True)
-    shutil.copyfile(ROOT / 'tools/live/router-preview-client.js', target / 'router-preview-client.js')
-    script = target / 'live.js'
-    text = script.read_text()
-    marker = 'async function present(number, presentation = {}, activity, ticket, questionView) {'
-    if marker not in text:
-        raise RuntimeError('Golf Live assets changed; the router preview adapter needs updating')
-    text = text.replace(marker, marker + '\n  if (routerPreview?.beforePresent(presentation.version ?? number, presentation)) return;', 1)
-    # Defined before any async startup can try to present a saved version.
-    text = text.replace('let viewer;', 'let viewer;\nlet routerPreview;', 1)
-    text += '''\nimport { startRouterPreview } from './router-preview-client.js';
-if (viewer) routerPreview = startRouterPreview({viewer, status, viewport,
-  currentVersion: () => state?.current_version, existingModel: () => model,
-  onPreview: () => {
-    if (connection.textContent.startsWith('source: ./models/')) {
-      connection.classList.remove('error');
-      connection.textContent = 'Connected · build preview';
-    }
-  }});
-'''
-    script.write_text(text)
+    for name in ('live.html', 'live.css', 'live.js', 'script-tabs.js', 'router-preview-client.js', 'build-inspector.js', 'operation-icons.js', 'feature-preview.js', 'assembly-tree.js', 'history-state.js', 'operation-panel.js', 'camera-motion.js'):
+        shutil.copyfile(ROOT / 'tools/live' / name, target / name)
+    seed_script_runs(root, target / 'router-preview')
     return target
+
+
+def seed_script_runs(root, folder):
+    """Make existing successful Golf versions available as script tabs."""
+    project = root / 'golf_project.json'
+    if not project.exists():
+        return
+    catalog = folder / 'runs.js'
+    folder.mkdir(parents=True, exist_ok=True)
+    runs = {r['script']: r for r in json.loads(catalog.read_text()).get('runs', [])} if catalog.exists() else {}
+    manifest = root / 'golf_out/assembly-updates.json'
+    updates = json.loads(manifest.read_text()) if manifest.exists() else []
+    for v in json.loads(project.read_text()).get('versions', []):
+        if v['status'] != 'ok':
+            continue
+        script = Path(v.get('script_in_project') or v.get('script', ''))
+        if script.is_absolute():
+            script = script.relative_to(root) if script.is_relative_to(root) else Path(script.name)
+        script = str(script)
+        existing = runs.get(script, {})
+        if not script.endswith('.py') or (existing.get('version') or 0) > v['number'] or ((existing.get('version') or 0) == v['number'] and not existing.get('run', '').startswith('saved-')):
+            continue
+        model = root / 'golf_out' / v['folder']
+        if not (model / 'meta.json').exists():
+            continue
+        result = json.loads((model / 'meta.json').read_text()).get('reply', {}).get('ok', {})
+        components = sorted(result.get('changes', {}).get('parts', {})) if v['number'] in updates else None
+        archive = folder / f"history-v{v['number']}.json"
+        history = f"history-v{v['number']}.js" if archive.exists() else None
+        if history:
+            shutil.copyfile(archive, folder / history)
+            snapshot = json.loads(archive.read_text())
+            if v['number'] in updates and not components:
+                features = {f['id']: f for f in snapshot['features']}
+                def belongs(head, seen=None):
+                    seen = set() if seen is None else seen
+                    if head is None or head in seen or head not in features:
+                        return False
+                    seen.add(head)
+                    feature = features[head]
+                    return feature.get('source', {}).get('file') == script or any(belongs(p, seen) for p in feature['parents'])
+                components = [p['name'] for p in snapshot['parts'] if belongs(p.get('feature'))]
+        runs[script] = dict(script=script, version=v['number'], run=f"saved-{v['number']}", status='complete',
+                            assembly_update=script == 'router.py' or v['number'] in updates, components=components,
+                            history=history)
+    catalog.write_text(json.dumps(dict(runs=list(runs.values()))))
 
 
 
@@ -53,8 +84,8 @@ def wait_until_stopped(binary, root=ROOT, timeout=10):
         try:
             if not live_status(binary, root).get('running'):
                 return
-        except subprocess.TimeoutExpired:
-            pass  # A server that is shutting down may not answer yet.
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            pass  # During shutdown the old command route may fail before status settles.
         time.sleep(.1)
     raise SystemExit('Golf Live is still running after the stop request; check golf live status.')
 
@@ -75,11 +106,13 @@ def main():
         subprocess.run([binary, '--project', str(ROOT), 'live', 'stop'], check=True)
         # stop acknowledges before the listener has released its lock.
         wait_until_stopped(binary)
-    env = os.environ.copy()
-    env['GOLF_LIVE_ASSETS'] = str(assets)
+    os.environ['GOLF_LIVE_ASSETS'] = str(assets)
+    # Dev overrides cover only stock filenames; the base root must also contain
+    # our extra modules and streamed preview files. Select the custom full page.
+    # Select the full-page route so it serves our live.html.
     # Use the Python launcher so the worker receives its matching PYTHONPATH.
-    os.environ.update(env)
-    sys.argv = ['golf', '--project', str(ROOT), '--timeout-script', '1800', 'live', 'open']
+    sys.argv = ['golf', '--project', str(ROOT), '--timeout-script', '1800',
+                'live', 'open', '--dev-assets', str(assets), '--full']
     from design_once import main as golf_main
     golf_main()
 
