@@ -385,7 +385,7 @@ class PageView(dict):
             g = Group("page")
             for name, part, colour, group in share:
                 p = part.fork()
-                if hasattr(p, "set_name"):                     # golf nightly: edits change their receiver
+                if hasattr(p, "set_name"):                     # golf: edits change their receiver
                     p.set_name(name); p.set_colour(tuple(colour))
                 else:
                     p = p.with_name(name).with_colour(tuple(colour))
@@ -413,7 +413,7 @@ class PageView(dict):
         return len(models)
 
     def recordings(self, sweeps, folder="page/sims", max_mb=40.0):
-        """Write golf Simulation recordings for the page to play with golf's viewer (golf nightly or later):
+        """Write golf Simulation recordings for the page to play with golf's viewer (golf protocol 6 or later):
         sweeps is [{req, case, recording (the JSON text sim.assembly_recording or sim.motion_recording gives), title,
         moving: name for the moving part, obstruction: {part, path_fraction} or None}]. A recording carries every
         part's geometry; parts shared between recordings are written once, to <folder>/parts/<hash>.txt, and each

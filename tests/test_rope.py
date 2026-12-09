@@ -1,11 +1,9 @@
 """The reeved rope is a continuous swept solid at different carriage poses."""
 import math
-import tempfile
 import unittest
 
 from cnc.parts.rope import rope_part, rope_path, ROPE_WRAP_STEPS
-from cnc.live_history import BuildHistory
-from cnc.live_preview import LivePreview
+from tests.test_feature_geometry import recorded_operations
 
 
 class RopeTests(unittest.TestCase):
@@ -32,16 +30,8 @@ class RopeTests(unittest.TestCase):
                 self.assertAlmostEqual(rope.bounding_box().max()[0], points[0][0]+radius, places=5)
                 self.assertAlmostEqual(rope.bounding_box().min()[2], points[0][2]-radius, places=5)
 
-    def test_history_contains_one_sweep_without_segment_extrusions(self):
-        with tempfile.TemporaryDirectory() as directory:
-            history = BuildHistory(LivePreview(directory)).start()
-            try:
-                rope = rope_part(rope_path(self.dimensions, 80, 0))
-                operations = [f['operation'] for f in history.features]
-                self.assertEqual(operations, ['Sketch.circle', 'Sketch.placed_on', 'Sketch.sweep'])
-                sweep = history.features[-1]
-                self.assertEqual(sweep['status'], 'complete')
-                self.assertIsNotNone(sweep['geometry'])
-                self.assertEqual(history._head(rope), sweep['id'])
-            finally:
-                history.finish()
+    def test_rope_is_one_sweep_without_segment_extrusions(self):
+        with recorded_operations() as operations:
+            rope = rope_part(rope_path(self.dimensions, 80, 0))
+        self.assertEqual(operations, ['Sketch.circle', 'Sketch.placed_on', 'Sketch.sweep'])
+        self.assertTrue(rope.is_valid())
