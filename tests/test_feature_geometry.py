@@ -1,16 +1,42 @@
 """Dimensional and construction regressions for sketch-based router features."""
 import ast
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+import inspect
 import math
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from golf_py import Part
+from golf_py import Part, Sketch
 from cnc.geometry import shapes
 from cnc.parts import detail, fasteners
 
 PRIMITIVES = ('cuboid', 'cylinder', 'cone', 'sphere', 'torus')
+OBSERVED = {Part: ('union', 'difference', 'intersection'),
+            Sketch: ('circle', 'placed_on', 'extrude', 'revolve_about', 'sweep')}
+
+
+@contextmanager
+def recorded_operations():
+    """Record the Part/Sketch construction calls made inside the block, as 'Owner.method'."""
+    calls = []
+
+    def wrap(owner, name, original):
+        def call(*args, **kwargs):
+            calls.append(f'{owner.__name__}.{name}')
+            return original(*args, **kwargs)
+        return call
+
+    with ExitStack() as stack:
+        for owner, names in OBSERVED.items():
+            for name in names:
+                static = inspect.getattr_static(owner, name)
+                if isinstance(static, staticmethod):
+                    replacement = staticmethod(wrap(owner, name, static.__func__))
+                else:
+                    replacement = wrap(owner, name, static)
+                stack.enter_context(patch.object(owner, name, replacement))
+        yield calls
 
 
 class FeatureGeometryTests(unittest.TestCase):
@@ -90,7 +116,7 @@ class FeatureGeometryTests(unittest.TestCase):
     def test_router_source_contains_no_solid_primitive_calls(self):
         root = Path(__file__).resolve().parents[1]
         found = []
-        for path in (root/'cnc').rglob('*.py'):
+        for path in (root/'src'/'cnc').rglob('*.py'):
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in PRIMITIVES:
                     found.append(f'{path.relative_to(root)}:{node.lineno}')
@@ -99,9 +125,6 @@ class FeatureGeometryTests(unittest.TestCase):
 
 class CompleteProfileTests(unittest.TestCase):
     def test_constant_sections_use_one_extrusion_without_solid_booleans(self):
-        from tempfile import TemporaryDirectory
-        from cnc.live_history import BuildHistory
-        from cnc.live_preview import LivePreview
         cases = {
             'rail': lambda: detail.c_rail(200),
             'support': lambda: detail.c_support(30,60,40,20,20,45),
@@ -109,19 +132,12 @@ class CompleteProfileTests(unittest.TestCase):
             'chain loop': lambda: detail.c_chain_loop(100,80,30,10,20),
             'block envelope': detail.c_block_env,
         }
-        with TemporaryDirectory() as root:
-            history = BuildHistory(LivePreview(root,enabled=False)).start()
-            try:
-                for name, build in cases.items():
-                    with self.subTest(part=name):
-                        start = len(history.features)
-                        part = build()
-                        operations = [f['operation'] for f in history.features[start:]]
-                        self.assertTrue(part.is_valid())
-                        self.assertEqual(operations.count('Sketch.extrude'),1)
-                        self.assertFalse(set(operations) & {'Part.union','Part.difference','Part.intersection'})
-            finally:
-                history.finish()
+        for name, build in cases.items():
+            with self.subTest(part=name), recorded_operations() as operations:
+                part = build()
+                self.assertTrue(part.is_valid())
+                self.assertEqual(operations.count('Sketch.extrude'),1)
+                self.assertFalse(set(operations) & {'Part.union','Part.difference','Part.intersection'})
 
     def test_rotated_annular_profiles_preserve_datums_and_bore(self):
         from cnc.geometry import profiles as P
@@ -140,17 +156,9 @@ class CompleteProfileTests(unittest.TestCase):
                     self.assertAlmostEqual(high[j],c+4,places=5)
 
     def test_stepped_shafts_are_single_revolved_sections(self):
-        from tempfile import TemporaryDirectory
-        from cnc.live_history import BuildHistory
-        from cnc.live_preview import LivePreview
-        with TemporaryDirectory() as root:
-            history=BuildHistory(LivePreview(root,enabled=False)).start()
-            try:
-                shaft=detail.ballscrew('y',(10,0,30),25,-100,200,(20,15))
-                self.assertTrue(shaft.is_valid())
-                operations=[f['operation'] for f in history.features]
-                self.assertEqual(operations.count('Sketch.revolve_about'),1)
-                self.assertNotIn('Part.union',operations)
-                self.assertAlmostEqual(shaft.volume(),math.pi*(12.5**2*265+7.5**2*35),places=4)
-            finally:
-                history.finish()
+        with recorded_operations() as operations:
+            shaft=detail.ballscrew('y',(10,0,30),25,-100,200,(20,15))
+        self.assertTrue(shaft.is_valid())
+        self.assertEqual(operations.count('Sketch.revolve_about'),1)
+        self.assertNotIn('Part.union',operations)
+        self.assertAlmostEqual(shaft.volume(),math.pi*(12.5**2*265+7.5**2*35),places=4)

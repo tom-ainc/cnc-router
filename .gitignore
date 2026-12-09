@@ -40,7 +40,10 @@ Thumbs.db
 # Generated clearance recordings and shared part data
 /page/sims/
 
-# Local Golf build history, worker logs, and generated project state
+# Golf saved models and reports (golf build / golf analyse)
+/build/
+
+# Output of the old `golf run` workflow, if still present locally
 /golf_out/
 /golf_project.json
 
@@ -51,8 +54,9 @@ Thumbs.db
 /page/systems.json
 /systems.json
 
-# Generated Golf guidance state and reproduction renders
-/.golf/guidance-prepared
-/.golf/guidance.lock
+# Golf's per-checkout environment and guidance state
+/.golf/
+
+# Reproduction renders
 /tools/golf_repros/**/pinion.png
 /tools/golf_repros/pinion.png

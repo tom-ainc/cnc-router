@@ -1,6 +1,6 @@
 // The Simulation tab's page config (page/sim-page.js) and component (page/sim-ui.js) against the built
 // viewer_data.json: each simulation requirement opens the job and moment of its worst case, and the tab lists the
-// recorded jobs. Run: node --test tests/sim_page.test.cjs (after router.py or tools/sim_recordings.py).
+// recorded jobs. Run: node --test tests/sim_page.test.cjs (after tools/sim_recordings.py).
 const fs = require('node:fs'), vm = require('node:vm');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

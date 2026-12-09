@@ -317,7 +317,7 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
         h += `<table><thead><tr><th></th><th>check: is the model solved right?</th><th>result</th><th>limit</th></tr></thead><tbody>` +
           CFG.trust(v).filter(([id]) => applicable(id)).map(([id, t, r, l]) => `<tr><td><span class="chip ${status(id)}">${id}</span></td><td>${t}</td><td class="num">${r}</td><td class="num">${l}</td></tr>`).join("") + `</tbody></table>`;
       }
-      if (!SENS) { el.innerHTML = h + `<div class="sim-foot">No sensitivity sweep yet: run <code>python3 sensitivity.py</code> after router.py.</div>`; return; }
+      if (!SENS) { el.innerHTML = h + `<div class="sim-foot">No sensitivity sweep yet: run <code>uv run python sensitivity.py</code> after the output stages.</div>`; return; }
       if (trustReq && !Object.keys(SENS.base).some(applicable)) { el.innerHTML = h; return; }
       const B = SENS.base, margin = (c) => c.op === "<=" ? c.lim - c.v : c.v - c.lim;
       const scale = (k) => Math.max(Math.abs(B[k].lim), Math.abs(margin(B[k])), 1e-9);
@@ -341,7 +341,7 @@ body.sim-mode .viewer-simulation-footer:not(:empty) { display: flex; align-items
 
     function render() {
       $("sim-playback-slot").innerHTML = "";
-      if (!R || !JOBS.length) { $("p-sim").innerHTML = `<div class="empty">No simulation recordings in this build: run router.py, or tools/sim_recordings.py.</div>`; return; }
+      if (!R || !JOBS.length) { $("p-sim").innerHTML = `<div class="empty">No simulation recordings in this build: run tools/sim_recordings.py.</div>`; return; }
       $("p-sim").innerHTML = `<div class="sim-note" id="sim-note" role="status"></div>
         <div class="sim-diag sim-sys" id="sim-diag" aria-label="Simulation block diagram"></div>
         <div id="sim-source" class="source-view" hidden><p class="empty">Double-click a leaf node to inspect its definition.</p></div>

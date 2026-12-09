@@ -4,11 +4,49 @@ version = "0.1.0"
 description = "Router CAD, clearance checks, and plant simulation"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "design-once==0.1.0.dev20261203064723",
+    "design-once==0.1.0.dev20261209074942",
 ]
 
-[tool.uv]
-package = false
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cnc"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.golf]
+schema = 1
+src = "src"
+reports = "build/reports"
+default = "cnc.model:build"
+
+[tool.golf.settings]
+timeout-script = 1800
+
+# One saved model per entry: `golf build` for the router, `golf build cnc.model:<entry>` for the rest.
+[tool.golf.models]
+"cnc.model:build" = "build/router"
+"cnc.model:floor" = "build/floor"
+"cnc.model:detail" = "build/detail"
+"cnc.model:electrical" = "build/electrical"
+"cnc.model:rope" = "build/rope"
+"cnc.model:pinion" = "build/pinion"
+"cnc.model:fasteners" = "build/fasteners"
+"cnc.model:profiles" = "build/profiles"
+"cnc.model:shapes" = "build/shapes"
+"cnc.model:motor" = "build/motor"
+"cnc.model:bed" = "build/bed"
+"cnc.model:moving" = "build/moving"
+"cnc.model:world" = "build/world"
+"cnc.model:pose" = "build/pose"
+
+[[tool.uv.index]]
+name = "golf-channel"
+url = "https://designonce.github.io/golf-live/beta/simple/"
+explicit = true
 
 [tool.uv.sources]
-design-once = { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261203064723/design_once-0.1.0.dev20261203064723-py3-none-any.whl" }
+design-once = { index = "golf-channel" }

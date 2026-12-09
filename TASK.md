@@ -21,17 +21,17 @@ Read these files before choosing the API:
 
 - `page/sim.js`: existing block runtime, jobs, planner, plant equations,
   measurements, analytic checks, convergence checks, and sensitivity variations.
-- `cnc/simulation.py`, `sim_params.json`, `cnc/checks/dynamics.py`: design-derived
+- `src/cnc/simulation.py`, `sim_params.json`, `src/cnc/checks/dynamics.py`: design-derived
   parameters and integration with requirements.
 - `sensitivity.py`, `systems_baseline.json`, `sensitivity.json`: experiment and
   reporting contracts; generated results are evidence, not unquestionable truth.
 - `page/sim-page.js`, `page/sim-ui.js`: scopes, hierarchical block diagrams,
   jogging, failure inspection, and requirement-to-time navigation.
-- `cnc/parts/items.py`, `cnc/geometry/pose.py`, `cnc/geometry/world.py`: CAD identity,
+- `src/cnc/parts/items.py`, `src/cnc/geometry/pose.py`, `src/cnc/geometry/world.py`: CAD identity,
   transforms, masses, and visible assembly.
-- `cnc/clearance.py`, `cnc/plant_ccd.py`, `cnc/ccd_service.py`,
+- `src/cnc/clearance.py`, `src/cnc/plant_ccd.py`, `src/cnc/ccd_service.py`,
   `tools/serve_simulation.py`, `tests/`: current Golf integration and its limitations.
-- `pyproject.toml`, `uv.lock`: reproducible nightly environment; use `uv run`.
+- `pyproject.toml`, `uv.lock`: reproducible Golf beta environment; use `uv run`.
 
 Golf source is currently available under `/home/user/code/hotel/oss/`; locate the
 equivalent checkout when working elsewhere. Relevant paths relative to `oss/`:

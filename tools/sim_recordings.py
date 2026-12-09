@@ -1,9 +1,9 @@
-"""Write the jobs' Golf system recordings for the page's Simulation tab without rerunning router.py:
+"""Write the jobs' Golf system recordings for the page's Simulation tab without running every output stage:
 uv run python tools/sim_recordings.py [job ...]
 
-Runs each job (cnc/sim/recording.py), writes page/jobs/<job>.json.gz and the moving parts'
+Runs each job (src/cnc/sim/recording.py), writes page/jobs/<job>.json.gz and the moving parts'
 transfer files (page/jobs/parts/, which the recordings name by transfer_url), and puts the index into page/viewer_data.json's sim.recordings, as
-cnc/outputs/page.py does in a full build. Reads sim_params.json, which router.py writes.
+src/cnc/outputs/page.py does. Reads sim_params.json, which cnc.outputs.trust writes.
 """
 import importlib
 import json

@@ -1,0 +1,205 @@
+"""Golf build entries for the router: `golf build` (whole machine) or `golf build cnc.model:<entry>`.
+
+Each entry returns a `Model`: an `Assembly` with one child assembly per group, every part placed
+under its full dotted name (such as `gantry_frame.web_px`), and the item rows the analyses and
+documents need. Geometry only: requirement checks run separately (see tests/test_router_requirements.py).
+
+Local machine frame (before tilting): x along the sheet's 2400 length, y up the bed slope (sheet
+bottom edge at y = 0), z normal to the bed towards the operator (spoilboard face at z = 0). The bed
+is tilted back TILT degrees from vertical. World frame: X along the machine, Y front (-) to back
+(+), Z up, floor at Z = 0.
+"""
+from dataclasses import dataclass, field
+import importlib
+
+from golf_py import Assembly, Location
+
+EXAMPLE_COLOUR = (0.65, 0.68, 0.73)
+ELECTRICAL = ('cabinet.', 'cabinet_stand.', 'sensors.', 'estop.', 'air.', 'popup.', 'ducts.')
+# Mechanical hosts that electrical.py machines further (sensor and duct mounting holes).
+MODIFIED_HOSTS = {'gantry_frame.web_px', 'gantry_frame.foot_bottom_base', 'gantry_frame.foot_top_base',
+                  'y_carriage.y_plate', 'z_axis.z_plate'}
+
+
+@dataclass
+class Model:
+    """Placed parts plus the bill-of-materials rows behind them."""
+    assembly: Assembly
+    items: list = field(default_factory=list)    # dict(name, mat, kind, note, group, qty), without geometry
+    joints: list = field(default_factory=list)   # every fastener, as cnc.parts.detail.JOINTS
+    welds: list = field(default_factory=list)
+
+
+class _Builder:
+    def __init__(self, name):
+        self.root = Assembly(name)
+        self.groups = {}
+
+    def add(self, part, name, group, colour):
+        part = part.fork()
+        part.set_name(name)
+        part.set_colour(colour)
+        if group not in self.groups:
+            self.groups[group] = Assembly(group)
+            self.root.place(self.groups[group], group)
+        self.groups[group].place(part, name)
+
+
+def _stages(last):
+    design = importlib.import_module('cnc.design')
+    for stage in design.STAGES[:design.STAGES.index(last) + 1]:
+        importlib.import_module(stage)
+    return design
+
+
+def _detailed(name, selected):
+    """The detailed assembly (cnc.parts.items), or the items `selected` keeps, in world coordinates."""
+    _stages('cnc.parts.items')
+    from cnc.parts import detail as D
+    from cnc.parts.items import items
+    from cnc.parts.progress import prepare
+    from cnc.geometry.world import world
+    out = _Builder(name)
+    rows = []
+    for item in prepare(items):
+        if not selected(item):
+            continue
+        part = item['part'] if item['group'] == 'world' else world(item['part'])
+        out.add(part, item['name'], item['name'].split('.')[0], item['colour'])
+        rows.append({k: v for k, v in item.items() if k != 'part'})
+    names = {row['name'] for row in rows}
+    joints = [j for j in D.JOINTS if names & set(j['parts'])]
+    welds = [w for w in D.WELDS if w['a'] in names or w['b'] in names]
+    return Model(out.root, rows, joints, welds)
+
+
+def build():
+    """The complete detailed router (build/router)."""
+    return _detailed('router', lambda item: True)
+
+
+def floor():
+    """Floor frame and feet."""
+    return _detailed('floor', lambda item: item['name'].startswith(('floor_frame.', 'feet.')))
+
+
+def detail():
+    """Mechanical components: everything but the electrical parts, floor frame and rope."""
+    return _detailed('detail', lambda item: not item['name'].startswith(ELECTRICAL + ('floor_frame.', 'feet.'))
+                     and item['name'] != 'gantry_frame.rope')
+
+
+def electrical():
+    """Electrical/pneumatic components and the mechanical hosts they machine."""
+    return _detailed('electrical', lambda item: item['name'].startswith(ELECTRICAL) or item['name'] in MODIFIED_HOSTS)
+
+
+def rope():
+    """The counterweight rope at the reference pose."""
+    design = _stages('cnc.geometry.pose')
+    from cnc.geometry.pose import REF
+    from cnc.geometry.world import world
+    from cnc.parts.rope import rope_path, rope_part
+    out = _Builder('rope')
+    out.add(world(rope_part(rope_path(design.namespace(), *REF[:2]))), 'gantry_frame.rope', 'gantry_frame', EXAMPLE_COLOUR)
+    return Model(out.root)
+
+
+def pinion():
+    """Both X-drive pinions at the reference pose."""
+    design = _stages('cnc.geometry.pose')
+    g = design.namespace()
+    from cnc.parts import detail as D
+    from cnc.parts.pinion import drive_pinion
+    from cnc.geometry.world import world
+    out = _Builder('pinion')
+    c0 = g['REF'][0] - g['SP_OFF'] - g['COL_W']
+    for name, y, sign in [('bottom', g['Y_RB'], -1), ('top', g['Y_RT'], 1)]:
+        layout = D.x_drive_layout(g, c0, y, sign)
+        out.add(world(drive_pinion(g, layout['xp'], layout['yp'], sign)), f'gantry_drives.x_pinion_{name}',
+                'gantry_drives', (.55, .58, .63))
+    return Model(out.root)
+
+
+def profiles():
+    """Example plate, tube and turned profiles."""
+    from cnc.geometry import profiles as p
+    out = _Builder('profiles')
+    out.add(p.extrude(p.rectangle(-20, 20, -15, 15) - p.circle(0, 0, 5), 'z', 0, 8), 'profiles.plate', 'Examples', EXAMPLE_COLOUR)
+    out.add(p.extrude(p.annulus(60, 0, 12, 8), 'z', 0, 30), 'profiles.tube', 'Examples', EXAMPLE_COLOUR)
+    out.add(p.turned([(0, 0), (8, 0), (8, 15), (5, 25), (0, 25)], centre=(100, 0, 0)), 'profiles.turned', 'Examples', EXAMPLE_COLOUR)
+    return Model(out.root)
+
+
+def shapes():
+    """Basic envelope shape examples."""
+    from cnc.geometry import shapes as s
+    out = _Builder('shapes')
+    out.add(s.box(-20, 20, -15, 15, 0, 8), 'shapes.box', 'Examples', EXAMPLE_COLOUR)
+    out.add(s.cyl_z(60, 0, 10, 0, 30), 'shapes.vertical', 'Examples', EXAMPLE_COLOUR)
+    out.add(s.cyl_y(100, 10, 10, -15, 15), 'shapes.horizontal', 'Examples', EXAMPLE_COLOUR)
+    return Model(out.root)
+
+
+def fasteners():
+    """Representative fasteners: shank, head, seat and nut of each kind."""
+    from cnc.parts import fasteners as f
+    out = _Builder('fasteners')
+    for i, kind in enumerate(('SHCS', 'LHCS', 'CSK', 'HEX', 'SET')):
+        spec = f.spec(kind, 6, 25, nut=True, washer=True)
+        at = (i * 25, 0, 0)
+        for label, part in [('shank', f.shank(at, (0, 0, 1), spec)), ('head', f.head(at, (0, 0, 1), spec)),
+                            ('seat', f.seat(at, (0, 0, 1), spec)), ('nut', f.nut(at, (0, 0, 1), spec, 15))]:
+            if part is not None:
+                out.add(part, f'fasteners.{kind}.{label}', kind, EXAMPLE_COLOUR)
+    return Model(out.root)
+
+
+def motor():
+    """Catalogue motor STEP and its clearance envelope, offset 150 mm for comparison."""
+    from cnc.geometry import motor as m
+    out = _Builder('motor')
+    out.add(m.MOTOR_STEP, 'motor.catalogue', 'Motor', EXAMPLE_COLOUR)
+    out.add(m.MOTOR.placed_at([Location.translation(150, 0, 0)])[0], 'motor.envelope', 'Envelope', EXAMPLE_COLOUR)
+    return Model(out.root)
+
+
+def _envelopes(module, values):
+    out = _Builder(module)
+    for label, part in values.items():
+        out.add(part, f'{module}.{label}', 'Envelopes', EXAMPLE_COLOUR)
+    return Model(out.root)
+
+
+def bed():
+    """Fixed bed envelopes, in the local machine frame."""
+    _stages('cnc.geometry.bed')
+    from cnc.geometry import bed as b
+    keys = ('bed', 'substrate', 'spoil', 'rail_b', 'rail_t', 'rack_b', 'rack_t', 'xchain', 'atc', 'stock')
+    return _envelopes('bed', {key: getattr(b, key) for key in keys})
+
+
+def world():
+    """World-placed bed, base and feet envelopes."""
+    _stages('cnc.geometry.world')
+    from cnc.geometry import world as w
+    return _envelopes('world', {key: getattr(w, key) for key in ('bed_w', 'base', 'feet')})
+
+
+def moving(x=1200, y=600, z_above_min=100):
+    """Moving assembly envelopes at one pose (local machine frame)."""
+    design = _stages('cnc.geometry.moving')
+    from cnc.geometry import moving as m
+    x, y, z = x, y, design.namespace()['TIP_MIN'] + z_above_min
+    frame, other = m.gantry(x)
+    carriage, z_axis, spindle, tool = m.head(x, y, z)
+    return _envelopes('moving', dict(frame=frame, drives=other, carriage=carriage, z_axis=z_axis, spindle=spindle,
+                                     tool=tool, counterweight=m.counterweight(x, y)))
+
+
+def pose():
+    """Complete posed clearance envelopes at the reference pose."""
+    _stages('cnc.geometry.pose')
+    from cnc.geometry import pose as p
+    return _envelopes('pose', dict(p.fixed_local, gantry=p.g_frame, drives=p.g_other, carriage=p.h_car,
+                                   z_axis=p.h_z, spindle=p.h_sp, tool=p.h_tool))
