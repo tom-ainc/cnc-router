@@ -11,7 +11,7 @@ that `golf build` writes under build/live/ while this runs (see src/cnc/live_pre
                           golf/models/..., state, events, ...)
 
 The page's Content-Security-Policy allows only its own origin, so everything goes through here.
-Run `uv run golf build [cnc.model:<entry>]` in another terminal and watch it build.
+Run `uv run golf build [<model>]` in another terminal and watch it build.
 """
 import argparse
 import http.client
@@ -170,7 +170,7 @@ def main():
         page = f'http://127.0.0.1:{server.server_port}/'
         marker.write_text(json.dumps(dict(pid=os.getpid(), url=page)))
         print(f'Router live page: {page}  (golf live at {url})', flush=True)
-        print('Builds stream here while this runs: uv run golf build [cnc.model:<entry>]', flush=True)
+        print('Builds stream here while this runs: uv run golf build [<model>]', flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

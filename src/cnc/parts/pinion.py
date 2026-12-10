@@ -1,4 +1,4 @@
-"""Involute helical pinions. Build both drives on their own: golf build cnc.model:pinion."""
+"""Involute helical pinions. Build both drives on their own: golf build pinion."""
 import importlib
 import math
 

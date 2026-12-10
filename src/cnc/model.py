@@ -1,4 +1,7 @@
-"""Golf build entries for the router: `golf build` (whole machine) or `golf build cnc.model:<entry>`.
+"""Golf build entries for the router: `golf build` (the `router` model) or `golf build <model>`.
+
+The models are named under [tool.golf.models] in pyproject.toml (schema 2); each names its
+entry here, and `_live(name)` gives that same name to its live page recording.
 
 Each entry returns a `Model`: an `Assembly` with one child assembly per group, every part placed
 under its full dotted name (such as `gantry_frame.web_px`), and the item rows the analyses and
@@ -43,27 +46,28 @@ class Model:
 _preview = None   # the running entry's LivePreview, while a build records
 
 
-def _output(artifact):
-    """The saved-model folder [tool.golf.models] gives `artifact`."""
+def _output(name):
+    """The saved-model folder of the named model in [tool.golf.models] (schema 2)."""
     config = tomllib.loads((Path(ROOT) / 'pyproject.toml').read_text())
-    return config['tool']['golf']['models'].get(artifact)
+    model = config['tool']['golf']['models'].get(name)
+    return None if model is None else model.get('output', f'build/{name}')
 
 
 def _live(entry):
     """Run a build entry inside a recording for the live page (a no-op when nobody watches)."""
     def decorate(function):
-        artifact = f'cnc.model:{function.__name__}'
 
         @functools.wraps(function)
         def run(*args, **kwargs):
             global _preview
-            preview = LivePreview(entry, artifact=artifact, output=_output(artifact))
+            preview = LivePreview(entry, output=_output(entry))
             _preview, previous = preview, _preview
             try:
                 with recording(preview):
                     return function(*args, **kwargs)
             finally:
                 _preview = previous
+        run.__live_entry__ = entry
         return run
     return decorate
 

@@ -1,4 +1,4 @@
-// One tab per golf build entry (cnc.model:<entry>); `router` (cnc.model:build) is Home.
+// One tab per golf model ([tool.golf.models.<name>], schema 2); `router` is Home.
 export const HOME='router';
 const SETTLE_MS=10000;   // a finished run keeps its preview until golf saves the model (or this long)
 export function entryName(artifact){
@@ -20,7 +20,7 @@ export function scriptViews(runs={runs:[]}, project={models:{}}, now=Date.now())
     const r=record(entryName(artifact),artifact);r.version=model.fingerprint;r.geometry=model.geometry;r.status='complete';
   }
   for(const run of [...(runs?.runs||[])].sort((a,b)=>(a.started||0)-(b.started||0)))record(run.script,run.artifact).runs.push(run);
-  record(HOME,'cnc.model:build');
+  record(HOME,HOME);
   for(const r of records.values()){
     const latest=r.runs.at(-1), complete=r.runs.filter(x=>x.status==='complete').at(-1);
     r.latest=latest;r.savedRun=complete;

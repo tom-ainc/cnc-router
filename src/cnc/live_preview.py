@@ -12,6 +12,7 @@ model entry's run under `build/live/`:
 Without the marker nothing is written and a build runs at full speed. build/ is disposable.
 """
 import json
+import re
 import sys
 import os
 from pathlib import Path
@@ -60,9 +61,11 @@ def saved_fingerprint(root, output):
 
 class LivePreview:
     def __init__(self, entry, *, root=ROOT, artifact=None, output=None, enabled=None):
+        if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', str(entry)):
+            raise ValueError(f'live preview entry must be a model name, not {entry!r}')
         self.root = Path(root).resolve()
         self.entry = entry
-        self.artifact = artifact or f'cnc.model:{entry}'
+        self.artifact = artifact or entry   # the golf model name
         self.enabled = watching(self.root) if enabled is None else enabled
         self.folder = live_folder(self.root)
         self.objects = self.folder / 'objects'

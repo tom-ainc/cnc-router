@@ -16,7 +16,7 @@ class LivePreviewTests(unittest.TestCase):
     def test_entry_runs_keep_independent_snapshots(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            home = LivePreview('router', root=root, artifact='cnc.model:build', enabled=True)
+            home = LivePreview('router', root=root, enabled=True)
             home.publish('Bed', [('bed', Part.cuboid(2, 2, 2), (.5, .5, .5))])
             home.finish('complete')
             saved = (home.run_folder / 'state.json').read_bytes()
@@ -25,9 +25,9 @@ class LivePreviewTests(unittest.TestCase):
             runs = {r['script']: r for r in json.loads((home.folder / 'runs.json').read_text())['runs']}
             self.assertEqual(set(runs), {'router', 'rope'})
             self.assertEqual(runs['router']['status'], 'complete')
-            self.assertEqual(runs['router']['artifact'], 'cnc.model:build')
+            self.assertEqual(runs['router']['artifact'], 'router')
             self.assertEqual(runs['rope']['status'], 'running')
-            self.assertEqual(runs['rope']['artifact'], 'cnc.model:rope')
+            self.assertEqual(runs['rope']['artifact'], 'rope')
             self.assertEqual(runs['rope']['state'], f'rope/{rope.run}/state.json')
             rope.finish('failed: test')
             runs = json.loads((home.folder / 'runs.json').read_text())['runs']
@@ -49,6 +49,12 @@ class LivePreviewTests(unittest.TestCase):
             self.assertFalse(preview.enabled)
             preview.publish('Headless', [('part', object(), (1, 0, 0))])
             self.assertFalse((Path(directory) / 'build').exists())
+
+    def test_entries_must_be_model_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for bad in (directory, '../router', 'cnc.model:build', ''):
+                with self.assertRaises(ValueError):
+                    LivePreview(bad, root=directory, enabled=True)
 
     def test_watching_follows_the_launcher_marker(self):
         with tempfile.TemporaryDirectory() as directory:

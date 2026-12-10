@@ -1,4 +1,4 @@
-"""Counterweight rope definition. Build it on its own: golf build cnc.model:rope."""
+"""Counterweight rope definition. Build it on its own: golf build rope."""
 import math
 
 from golf_py import Location, Path as SweepPath, Plane, Sketch

@@ -4,8 +4,8 @@
 
 <img width="1906" height="912" alt="image" src="https://github.com/user-attachments/assets/795c16aa-e7b2-4bbe-b114-5c65b6dff989" />
 
-Built on Golf's **beta** channel,
-pinned to `0.1.0.dev20261209074942` (protocol 6) from the channel's package index.
+Built on Golf `0.3.3.dev20261210051137` (protocol 6), a beta release from PyPI, using
+[uv](https://docs.astral.sh/uv/).
 Run commands from the repository root. uv creates `.venv` and installs the locked
 dependencies, including this project as the editable `cnc` package under `src/`.
 No global Golf installation or manual `PYTHONPATH` is needed.
@@ -23,33 +23,48 @@ both the invoking and the project runtime.
 ## Geometry builds
 
 `golf build` calls a Python build function and saves its return value as a model.
-The entries are in `src/cnc/model.py` and configured under `[tool.golf]` in
-`pyproject.toml`; `golf build` with no argument builds the default,
-`cnc.model:build`, the complete detailed router. Each entry returns a `Model`:
-an `Assembly` with one child assembly per group, each part placed under its full
-dotted name (such as `gantry_frame.web_px`), plus the item rows (material, kind,
-note, group), joints and welds behind them. The project sets
+The models are named under `[tool.golf.models.<name>]` in `pyproject.toml`
+(schema 2), each with its entry in `src/cnc/model.py`. `golf build` with no
+argument builds the default, `router`, the complete detailed router. Each entry
+returns a `Model`: an `Assembly` with one child assembly per group, each part
+placed under its full dotted name (such as `gantry_frame.web_px`), plus the item
+rows (material, kind, note, group), joints and welds behind them. The project sets
 `timeout-script = 1800` under `[tool.golf.settings]` for the full build.
 
 | Command | Saved model | Geometry |
 | --- | --- | --- |
-| `golf build` | `build/router` | Complete detailed assembly, without checks or simulations |
-| `golf build cnc.model:detail` | `build/detail` | Mechanical components |
-| `golf build cnc.model:electrical` | `build/electrical` | Electrical/pneumatic components and the hosts they machine |
-| `golf build cnc.model:floor` | `build/floor` | Floor frame and feet |
-| `golf build cnc.model:rope` | `build/rope` | Counterweight rope at the reference pose |
-| `golf build cnc.model:pinion` | `build/pinion` | Both X-drive pinions |
-| `golf build cnc.model:fasteners` | `build/fasteners` | Representative fasteners |
-| `golf build cnc.model:profiles` | `build/profiles` | Example plate, tube and turned profiles |
-| `golf build cnc.model:shapes` | `build/shapes` | Basic envelope shape examples |
-| `golf build cnc.model:motor` | `build/motor` | Catalogue motor STEP and its clearance envelope |
-| `golf build cnc.model:bed` | `build/bed` | Fixed bed envelopes |
-| `golf build cnc.model:moving` | `build/moving` | Moving assembly envelopes |
-| `golf build cnc.model:world` | `build/world` | World-placed bed, base and feet envelopes |
-| `golf build cnc.model:pose` | `build/pose` | Complete posed clearance envelopes |
+| `golf build` (`golf build router`) | `build/router` | Complete detailed assembly, without checks or simulations |
+| `golf build detail` | `build/detail` | Mechanical components |
+| `golf build electrical` | `build/electrical` | Electrical/pneumatic components and the hosts they machine |
+| `golf build floor` | `build/floor` | Floor frame and feet |
+| `golf build rope` | `build/rope` | Counterweight rope at the reference pose |
+| `golf build pinion` | `build/pinion` | Both X-drive pinions |
+| `golf build fasteners` | `build/fasteners` | Representative fasteners |
+| `golf build profiles` | `build/profiles` | Example plate, tube and turned profiles |
+| `golf build shapes` | `build/shapes` | Basic envelope shape examples |
+| `golf build motor` | `build/motor` | Catalogue motor STEP and its clearance envelope |
+| `golf build bed` | `build/bed` | Fixed bed envelopes |
+| `golf build moving` | `build/moving` | Moving assembly envelopes |
+| `golf build world` | `build/world` | World-placed bed, base and feet envelopes |
+| `golf build pose` | `build/pose` | Complete posed clearance envelopes |
 
-`uv run python tools/targets.py [word ...] [--json]` lists the entries, like
-`buck2 targets`. For each one it shows its saved model folder, fingerprint, build
+The checks and simulations are golf analyses (`src/cnc/analyses.py`). Each writes a JSON
+report under `build/reports/<name>/`, and golf reuses it until the source or
+`sim_params.json` changes:
+
+| Command | Report | What it runs |
+| --- | --- | --- |
+| `golf analyse requirements` | `build/reports/requirements` | Full qualification: every check stage, simulation included, with each requirement's standing |
+| `golf analyse clearances` | `build/reports/clearances` | The swept-path clearance requirements (R11, R12, R13, R37, R39, R52, R54) |
+| `golf analyse simulation` | `build/reports/simulation` | The qualification jobs and solver verification on the native machine model |
+| `golf analyse sensitivity` | `build/reports/sensitivity` | Parameter sensitivity of the jobs, from `sim_params.json` |
+
+They don't read a saved model: like `tests/test_router_requirements.py`, each runs
+the design's stages (`cnc.design`) in its own process. A failing requirement is
+reported (`"passed": false` and the `failing` list), not raised.
+
+`uv run python tools/targets.py [word ...] [--json]` lists the models, like
+`buck2 targets`. For each one it shows its entry, saved model folder, fingerprint, build
 time and parameters, and marks a build that predates a change under `src/` or
 `parts/`.
 
@@ -137,7 +152,7 @@ an arbitrary sketch plane. Both return a new native Part without changing the
 target. Golf has no native boolean-extrude option, so the helper performs the kernel
 extrusion and boolean internally. Box/circle helpers pass these options through.
 
-`golf build cnc.model:pinion` builds both X-drive pinions on their own. Their sampled involute profiles use the rack's normal module and pressure
+`golf build pinion` builds both X-drive pinions on their own. Their sampled involute profiles use the rack's normal module and pressure
 angle, opposite helix hands on the two drives, and a tooth phase derived from
 the rack's global origin and face height. The model includes 0.08 mm transverse
 backlash. Meshing tests check both hands through a full tooth pitch and verify
@@ -251,8 +266,7 @@ Clearance checks exit nonzero when geometry is obstructed, including contact at
 the initial pose. Recorded playback shows the complete commanded path through
 those contacts for inspection; it does not simulate collision response.
 
-Golf is pinned to an exact version from the beta channel index
-(`[[tool.uv.index]]` in `pyproject.toml`), with hashes in `uv.lock`. To upgrade,
+Golf is pinned to an exact beta version from PyPI, with hashes in `uv.lock`. To upgrade,
 change the `design-once` version, run `uv lock`, rebuild every model, and verify
 the clearance checks and native smoke test before accepting the update.
 

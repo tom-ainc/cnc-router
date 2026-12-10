@@ -26,10 +26,31 @@ class RouterEntrypointTests(unittest.TestCase):
         import tomllib
         from cnc import model
         config = tomllib.loads(Path('pyproject.toml').read_text())['tool']['golf']
-        entries = {name.split(':')[1] for name in config['models']}
-        self.assertEqual(config['default'], 'cnc.model:build')
-        for name in entries:
-            self.assertTrue(callable(getattr(model, name)), name)
+        self.assertEqual(config['schema'], 2)
+        self.assertEqual(config['default'], 'router')
+        for name, spec in config['models'].items():
+            module, _, function = spec['entry'].partition(':')
+            self.assertEqual(module, 'cnc.model', name)
+            self.assertTrue(callable(getattr(model, function)), name)
+        # Each model's live recording uses the model's own name.
+        recorded = {getattr(model, spec['entry'].partition(':')[2]).__live_entry__
+                    for spec in config['models'].values()}
+        self.assertEqual(recorded, set(config['models']))
+
+    def test_every_analysis_entry_is_configured(self):
+        import tomllib
+        from cnc import analyses
+        config = tomllib.loads(Path('pyproject.toml').read_text())['tool']['golf']
+        self.assertEqual(set(config['analyses']), {'requirements', 'clearances', 'simulation', 'sensitivity'})
+        for name, spec in config['analyses'].items():
+            module, _, function = spec['entry'].partition(':')
+            self.assertEqual(module, 'cnc.analyses', name)
+            self.assertTrue(callable(getattr(analyses, function)), name)
+            # The checks run in-process from source; none binds a saved model.
+            self.assertNotIn('inputs', spec, name)
+        # The analyses that run the simulation declare the parameter file it reads.
+        for name in ('requirements', 'simulation', 'sensitivity'):
+            self.assertIn('sim_params.json', config['analyses'][name].get('files', []), name)
 
     def test_requirement_failures_are_not_silently_reported_as_success(self):
         from tests.test_router_requirements import RouterRequirementsTests as _Requirements
