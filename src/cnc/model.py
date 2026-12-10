@@ -4,15 +4,25 @@ Each entry returns a `Model`: an `Assembly` with one child assembly per group, e
 under its full dotted name (such as `gantry_frame.web_px`), and the item rows the analyses and
 documents need. Geometry only: requirement checks run separately (see tests/test_router_requirements.py).
 
+While the live page runs (tools/live_router.py), each entry also streams its parts as they become
+ready and records its feature history (cnc.live_preview, cnc.live_history).
+
 Local machine frame (before tilting): x along the sheet's 2400 length, y up the bed slope (sheet
 bottom edge at y = 0), z normal to the bed towards the operator (spoilboard face at z = 0). The bed
 is tilted back TILT degrees from vertical. World frame: X along the machine, Y front (-) to back
 (+), Z up, floor at Z = 0.
 """
+from contextlib import nullcontext
 from dataclasses import dataclass, field
+import functools
 import importlib
+from pathlib import Path
+import tomllib
 
 from golf_py import Assembly, Location
+
+from cnc.live_history import recording
+from cnc.live_preview import LivePreview, ROOT
 
 EXAMPLE_COLOUR = (0.65, 0.68, 0.73)
 ELECTRICAL = ('cabinet.', 'cabinet_stand.', 'sensors.', 'estop.', 'air.', 'popup.', 'ducts.')
@@ -30,10 +40,39 @@ class Model:
     welds: list = field(default_factory=list)
 
 
+_preview = None   # the running entry's LivePreview, while a build records
+
+
+def _output(artifact):
+    """The saved-model folder [tool.golf.models] gives `artifact`."""
+    config = tomllib.loads((Path(ROOT) / 'pyproject.toml').read_text())
+    return config['tool']['golf']['models'].get(artifact)
+
+
+def _live(entry):
+    """Run a build entry inside a recording for the live page (a no-op when nobody watches)."""
+    def decorate(function):
+        artifact = f'cnc.model:{function.__name__}'
+
+        @functools.wraps(function)
+        def run(*args, **kwargs):
+            global _preview
+            preview = LivePreview(entry, artifact=artifact, output=_output(artifact))
+            _preview, previous = preview, _preview
+            try:
+                with recording(preview):
+                    return function(*args, **kwargs)
+            finally:
+                _preview = previous
+        return run
+    return decorate
+
+
 class _Builder:
     def __init__(self, name):
         self.root = Assembly(name)
         self.groups = {}
+        self.streamed = set()   # names already streamed to the live page during construction
 
     def add(self, part, name, group, colour):
         part = part.fork()
@@ -43,6 +82,9 @@ class _Builder:
             self.groups[group] = Assembly(group)
             self.root.place(self.groups[group], group)
         self.groups[group].place(part, name)
+        if _preview is not None and name not in self.streamed:
+            _preview.publish(group, [(name, part, colour)])
+            self.streamed.add(name)
 
 
 def _stages(last):
@@ -54,12 +96,32 @@ def _stages(last):
 
 def _detailed(name, selected):
     """The detailed assembly (cnc.parts.items), or the items `selected` keeps, in world coordinates."""
-    _stages('cnc.parts.items')
+    from cnc.parts.progress import building, displaying, prepare
+    out = _Builder(name)
+
+    def stream(label, batch):
+        # Parts arrive as cnc.parts.items finishes them; bodies drilled later arrive last.
+        from cnc.geometry.world import world
+        rows = []
+        for item in prepare(batch):
+            if item['name'] in out.streamed or not selected(item):
+                continue
+            rows.append((item['name'], item['part'] if item['group'] == 'world' else world(item['part']), item['colour']))
+            out.streamed.add(item['name'])
+        _preview.publish(label, rows)
+
+    live = _preview is not None and _preview.enabled
+    with displaying(stream) if live else nullcontext():
+        _stages('cnc.geometry.pose')
+        with building('Floor frame'):
+            _stages('cnc.parts.floor')
+        if live:
+            from cnc.parts.floor import floor_items
+            stream('Floor frame', floor_items)
+        _stages('cnc.parts.items')
     from cnc.parts import detail as D
     from cnc.parts.items import items
-    from cnc.parts.progress import prepare
     from cnc.geometry.world import world
-    out = _Builder(name)
     rows = []
     for item in prepare(items):
         if not selected(item):
@@ -73,27 +135,32 @@ def _detailed(name, selected):
     return Model(out.root, rows, joints, welds)
 
 
+@_live('router')
 def build():
     """The complete detailed router (build/router)."""
     return _detailed('router', lambda item: True)
 
 
+@_live('floor')
 def floor():
     """Floor frame and feet."""
     return _detailed('floor', lambda item: item['name'].startswith(('floor_frame.', 'feet.')))
 
 
+@_live('detail')
 def detail():
     """Mechanical components: everything but the electrical parts, floor frame and rope."""
     return _detailed('detail', lambda item: not item['name'].startswith(ELECTRICAL + ('floor_frame.', 'feet.'))
                      and item['name'] != 'gantry_frame.rope')
 
 
+@_live('electrical')
 def electrical():
     """Electrical/pneumatic components and the mechanical hosts they machine."""
     return _detailed('electrical', lambda item: item['name'].startswith(ELECTRICAL) or item['name'] in MODIFIED_HOSTS)
 
 
+@_live('rope')
 def rope():
     """The counterweight rope at the reference pose."""
     design = _stages('cnc.geometry.pose')
@@ -105,6 +172,7 @@ def rope():
     return Model(out.root)
 
 
+@_live('pinion')
 def pinion():
     """Both X-drive pinions at the reference pose."""
     design = _stages('cnc.geometry.pose')
@@ -121,6 +189,7 @@ def pinion():
     return Model(out.root)
 
 
+@_live('profiles')
 def profiles():
     """Example plate, tube and turned profiles."""
     from cnc.geometry import profiles as p
@@ -131,6 +200,7 @@ def profiles():
     return Model(out.root)
 
 
+@_live('shapes')
 def shapes():
     """Basic envelope shape examples."""
     from cnc.geometry import shapes as s
@@ -141,6 +211,7 @@ def shapes():
     return Model(out.root)
 
 
+@_live('fasteners')
 def fasteners():
     """Representative fasteners: shank, head, seat and nut of each kind."""
     from cnc.parts import fasteners as f
@@ -155,6 +226,7 @@ def fasteners():
     return Model(out.root)
 
 
+@_live('motor')
 def motor():
     """Catalogue motor STEP and its clearance envelope, offset 150 mm for comparison."""
     from cnc.geometry import motor as m
@@ -171,6 +243,7 @@ def _envelopes(module, values):
     return Model(out.root)
 
 
+@_live('bed')
 def bed():
     """Fixed bed envelopes, in the local machine frame."""
     _stages('cnc.geometry.bed')
@@ -179,6 +252,7 @@ def bed():
     return _envelopes('bed', {key: getattr(b, key) for key in keys})
 
 
+@_live('world')
 def world():
     """World-placed bed, base and feet envelopes."""
     _stages('cnc.geometry.world')
@@ -186,6 +260,7 @@ def world():
     return _envelopes('world', {key: getattr(w, key) for key in ('bed_w', 'base', 'feet')})
 
 
+@_live('moving')
 def moving(x=1200, y=600, z_above_min=100):
     """Moving assembly envelopes at one pose (local machine frame)."""
     design = _stages('cnc.geometry.moving')
@@ -197,6 +272,7 @@ def moving(x=1200, y=600, z_above_min=100):
                                      tool=tool, counterweight=m.counterweight(x, y)))
 
 
+@_live('pose')
 def pose():
     """Complete posed clearance envelopes at the reference pose."""
     _stages('cnc.geometry.pose')

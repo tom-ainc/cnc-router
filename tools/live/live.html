@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- Copyright (C) 2026 Admix Pty. Ltd. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Router · Live viewer</title>
+  <link rel="stylesheet" href="live.css">
+</head>
+<body>
+  <nav id="script-tabs" aria-label="Python scripts"></nav>
+  <div id="workspace">
+    <aside id="build-inspector" aria-label="Assembly and feature history">
+      <header><strong>Build</strong><span id="build-summary" role="status">Waiting for a build</span></header>
+      <input id="build-search" type="search" placeholder="Find parts or operations" aria-label="Find parts or operations">
+      <section class="assembly-section"><h2>Assembly tree</h2><div id="assembly-tree"></div></section>
+    </aside>
+    <main id="viewport" aria-label="Live 3D model">
+      <div id="viewer-toolbar">
+        <button id="toggle-build" type="button" aria-controls="build-inspector" aria-expanded="true" title="Toggle assembly tree" aria-label="Toggle assembly tree"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v15h5M4 7h5M4 12h5M10 5h10v4H10zM10 16h10v4H10z"/></svg></button>
+        <button id="fit" type="button" title="Fit all visible parts" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 8h8v8H8z"/></svg></button>
+        <div class="viewer-status"><span id="connection" role="status">Connecting…</span><span id="model-status" role="status">Waiting for a model</span></div>
+        <output id="measurement-result" hidden></output>
+      </div>
+    </main>
+  </div>
+  <nav id="history-path" aria-label="History scope"></nav>
+  <footer id="feature-timeline" aria-label="Feature history timeline">
+    <div class="timeline-navigation" role="group" aria-label="Navigate features">
+      <button id="feature-first" type="button" title="History start" aria-label="History start">|‹</button>
+      <button id="feature-previous" type="button" title="Select previous operation" aria-label="Previous operation" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
+      <button id="feature-play" type="button" title="Play history" aria-label="Play history">▶</button>
+      <button id="feature-next" type="button" title="Select next operation" aria-label="Next operation" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button>
+      <button id="feature-last" type="button" title="History end" aria-label="History end">›|</button>
+    </div>
+    <div id="feature-list" role="toolbar" aria-label="Modelling operations" aria-orientation="horizontal" tabindex="0"></div>
+    <span id="timeline-empty">Operations appear here as the model builds</span>
+    <span id="timeline-count" aria-live="polite"></span>
+  </footer>
+  <script type="module" src="live.js"></script>
+</body>
+</html>
