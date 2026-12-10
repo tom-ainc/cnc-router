@@ -3,6 +3,8 @@ import math
 
 from golf_py import Location, Path as SweepPath, Plane, Sketch
 
+from cnc.live_history import feature_operation
+
 
 ROPE_WRAP_STEPS = 12
 
@@ -22,6 +24,7 @@ def rope_path(g, xs, ys):
     return pts
 
 
+@feature_operation('Sketch.sweep')
 def _rope_sweep(section, path, origin):
     """Keep Golf's sweep near the origin, then return it to the sketch datum."""
     local = section.moved(Location.translation(*(-v for v in origin)))

@@ -7,6 +7,8 @@ or directions. Helpers return sketches until the explicit extrusion/revolve.
 
 from golf_py import Axis, Location, Part, Sketch
 
+from cnc.live_history import feature_operation
+
 
 def rectangle(u0, u1, v0, v1):
     return Sketch.rectangle(u1-u0, v1-v0).translated((u0+u1)/2, (v0+v1)/2)
@@ -20,10 +22,12 @@ def annulus(u, v, outer, inner):
     return (Sketch.circle(outer) - Sketch.circle(inner)).translated(u, v)
 
 
+@feature_operation('Sketch.extrude')
 def pad(section, distance, *, target=None, operation='new'):
     """Extrude a positioned sketch, optionally joining to or cutting a target.
 
-    Returns a new native Part; the target is never mutated.
+    Returns a new native Part; the target is never mutated. The live history
+    records this entire operation once, with both sketch and target as parents.
     """
     if operation not in ('new', 'join', 'cut'):
         raise ValueError(f'Unknown extrusion operation: {operation}')

@@ -45,6 +45,11 @@ note, group), joints and welds behind them. The project sets
 | `golf build cnc.model:world` | `build/world` | World-placed bed, base and feet envelopes |
 | `golf build cnc.model:pose` | `build/pose` | Complete posed clearance envelopes |
 
+`uv run python tools/targets.py [word ...] [--json]` lists the entries, like
+`buck2 targets`. For each one it shows its saved model folder, fingerprint, build
+time and parameters, and marks a build that predates a change under `src/` or
+`parts/`.
+
 Inspect a saved model by part name; add `--model build/<name>` for any but the
 default:
 
@@ -54,13 +59,45 @@ uv run golf inspect y_carriage.y_plate --summary
 uv run golf features z_axis.z_plate
 uv run golf contacts --within 0.5 --model build/detail
 uv run golf render --part gantry_frame.web_px
-uv run golf live                       # Golf's live page for viewing and review
 ```
 
 `build/` is disposable: rebuild to regenerate it. A failed build keeps the last
 successful model. Analyses take the saved value as their argument
 (`golf analyse <file>.py:<function>`), so a check can read the item rows without
 rebuilding geometry.
+
+## Router live page
+
+The project's own live page shows a tab for each build entry, streams parts while
+a build runs, and keeps each build's feature history (an operation timeline, the
+assembly tree and per-feature previews with changed faces highlighted):
+
+```sh
+uv run python tools/live_router.py     # prints "Router live page: http://127.0.0.1:8765/"
+uv run golf build                      # in another terminal; the page follows it
+```
+
+`tools/live_router.py` serves the page from `tools/live/` on one origin with
+golf's live server: it reuses a running `golf live` or starts one (and stops it on
+exit), and forwards everything but the page and `/router-preview/` (which serves
+`build/live/`) to it. It uses port 8765, or a free port when that is taken.
+
+While the launcher runs, it writes `build/live/watching.json`. Builds that see the
+marker record their run under `build/live/<entry>/<run>/`, keeping the last three
+runs of each entry:
+
+- `state.json` lists the streamed chunks.
+- `history.json` holds the feature history.
+- Geometry snapshots go to the shared `build/live/objects/`.
+
+Recording slows a build (the full router takes about 50 s instead of 18 s), so
+builds made without the page open do not record anything. When a build finishes,
+the page keeps its streamed preview until golf has saved the new model, then
+shows the saved model and its history. A failed build keeps its preview and
+history beside the last saved model.
+
+When the page is open in a visible browser tab, `golf render` draws its images on
+that page, using your GPU. Otherwise golf falls back to its headless browser.
 
 Geometry modules under `src/cnc/` are ordinary Python: importing a stage runs it,
 and nothing displays geometry on import. The build entries only load
