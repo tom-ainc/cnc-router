@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Router CAD, clearance checks, and plant simulation"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "design-once==0.1.0.dev20261209074942",
+    "design-once==0.3.3.dev20261210051137",
 ]
 
 [build-system]
@@ -18,35 +18,57 @@ packages = ["src/cnc"]
 dev = ["pytest"]
 
 [tool.golf]
-schema = 1
+schema = 2
 src = "src"
 reports = "build/reports"
-default = "cnc.model:build"
+default = "router"
 
 [tool.golf.settings]
 timeout-script = 1800
 
-# One saved model per entry: `golf build` for the router, `golf build cnc.model:<entry>` for the rest.
-[tool.golf.models]
-"cnc.model:build" = "build/router"
-"cnc.model:floor" = "build/floor"
-"cnc.model:detail" = "build/detail"
-"cnc.model:electrical" = "build/electrical"
-"cnc.model:rope" = "build/rope"
-"cnc.model:pinion" = "build/pinion"
-"cnc.model:fasteners" = "build/fasteners"
-"cnc.model:profiles" = "build/profiles"
-"cnc.model:shapes" = "build/shapes"
-"cnc.model:motor" = "build/motor"
-"cnc.model:bed" = "build/bed"
-"cnc.model:moving" = "build/moving"
-"cnc.model:world" = "build/world"
-"cnc.model:pose" = "build/pose"
+# One named model per build entry: `golf build` (or `golf build router`) for the complete router,
+# `golf build <name>` for the rest. Outputs default to build/<name>/. Golf records the project
+# modules each imports and the STEP files read with import_step_file, so it rebuilds only what
+# changed.
+[tool.golf.models.router]
+entry = "cnc.model:build"
+output = "build/router"
 
-[[tool.uv.index]]
-name = "golf-channel"
-url = "https://designonce.github.io/golf-live/beta/simple/"
-explicit = true
+[tool.golf.models.floor]
+entry = "cnc.model:floor"
 
-[tool.uv.sources]
-design-once = { index = "golf-channel" }
+[tool.golf.models.detail]
+entry = "cnc.model:detail"
+
+[tool.golf.models.electrical]
+entry = "cnc.model:electrical"
+
+[tool.golf.models.rope]
+entry = "cnc.model:rope"
+
+[tool.golf.models.pinion]
+entry = "cnc.model:pinion"
+
+[tool.golf.models.fasteners]
+entry = "cnc.model:fasteners"
+
+[tool.golf.models.profiles]
+entry = "cnc.model:profiles"
+
+[tool.golf.models.shapes]
+entry = "cnc.model:shapes"
+
+[tool.golf.models.motor]
+entry = "cnc.model:motor"
+
+[tool.golf.models.bed]
+entry = "cnc.model:bed"
+
+[tool.golf.models.moving]
+entry = "cnc.model:moving"
+
+[tool.golf.models.world]
+entry = "cnc.model:world"
+
+[tool.golf.models.pose]
+entry = "cnc.model:pose"

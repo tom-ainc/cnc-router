@@ -2,10 +2,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 (async()=>{
 const {scriptViews,entryName,createScriptTabs,HOME}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync('tools/live/script-tabs.js')).toString('base64'));
 // build/live/runs.json rows and golf's /golf/project.json catalog.
-const run=(script,id,started,{status='complete',baseline=null,finished=started+1}={})=>({script,artifact:script===HOME?'cnc.model:build':`cnc.model:${script}`,run:id,status,baseline,started,finished:status==='running'?null:finished,state:`${script}/${id}/state.json`,history:`${script}/${id}/history.json`});
-const project={models:{'cnc.model:build':{fingerprint:'home1',geometry:'/golf/models/home1.golf-transfer'},'cnc.model:rope':{fingerprint:'rope1',geometry:'/golf/models/rope1.golf-transfer'},'cnc.model:pinion':{fingerprint:'pin1',geometry:'/golf/models/pin1.golf-transfer'}}};
+const run=(script,id,started,{status='complete',baseline=null,finished=started+1}={})=>({script,artifact:script,run:id,status,baseline,started,finished:status==='running'?null:finished,state:`${script}/${id}/state.json`,history:`${script}/${id}/history.json`});
+const project={models:{router:{fingerprint:'home1',geometry:'/golf/models/home1.golf-transfer'},rope:{fingerprint:'rope1',geometry:'/golf/models/rope1.golf-transfer'},pinion:{fingerprint:'pin1',geometry:'/golf/models/pin1.golf-transfer'}}};
 const now=1000e3;
-assert.equal(entryName('cnc.model:build'),'router');assert.equal(entryName('cnc.model:rope'),'rope');
+assert.equal(entryName('router'),'router');assert.equal(entryName('rope'),'rope');assert.equal(entryName('cnc.model:build'),'router','schema-1 keys still map');
 let runs={runs:[run('router','h',10),run('rope','r',20)]};
 let views=scriptViews(runs,project,now);
 assert.deepEqual(views.map(v=>v.script),['router','pinion','rope'],'Home first, then entries by name');
@@ -17,7 +17,7 @@ assert.equal(rope.status,'running');assert.equal(rope.phase,'Building…');asser
 // Finished but golf has not saved yet: keep the preview (saving); once the fingerprint changes, the saved model wins.
 runs.runs[2]={...runs.runs[2],status:'complete',finished:now/1000-2};
 rope=scriptViews(runs,project,now).find(v=>v.script==='rope');assert.equal(rope.status,'saving');assert.equal(rope.run.run,'r2');
-rope=scriptViews(runs,{models:{...project.models,'cnc.model:rope':{fingerprint:'rope2'}}},now).find(v=>v.script==='rope');assert.equal(rope.status,'complete');assert.equal(rope.version,'rope2');
+rope=scriptViews(runs,{models:{...project.models,rope:{fingerprint:'rope2'}}},now).find(v=>v.script==='rope');assert.equal(rope.status,'complete');assert.equal(rope.version,'rope2');
 rope=scriptViews(runs,project,now+60e3).find(v=>v.script==='rope');assert.equal(rope.status,'complete','an unchanged rebuild settles');
 // A failed run shows its history, never a fingerprint from that run.
 runs.runs.push(run('floor','f',40,{status:'failed: ValueError: bad'}));

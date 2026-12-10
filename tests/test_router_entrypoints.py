@@ -26,10 +26,16 @@ class RouterEntrypointTests(unittest.TestCase):
         import tomllib
         from cnc import model
         config = tomllib.loads(Path('pyproject.toml').read_text())['tool']['golf']
-        entries = {name.split(':')[1] for name in config['models']}
-        self.assertEqual(config['default'], 'cnc.model:build')
-        for name in entries:
-            self.assertTrue(callable(getattr(model, name)), name)
+        self.assertEqual(config['schema'], 2)
+        self.assertEqual(config['default'], 'router')
+        for name, spec in config['models'].items():
+            module, _, function = spec['entry'].partition(':')
+            self.assertEqual(module, 'cnc.model', name)
+            self.assertTrue(callable(getattr(model, function)), name)
+        # Each model's live recording uses the model's own name.
+        recorded = {getattr(model, spec['entry'].partition(':')[2]).__live_entry__
+                    for spec in config['models'].values()}
+        self.assertEqual(recorded, set(config['models']))
 
     def test_requirement_failures_are_not_silently_reported_as_success(self):
         from tests.test_router_requirements import RouterRequirementsTests as _Requirements

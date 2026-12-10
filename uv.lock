@@ -13,11 +13,11 @@ wheels = [
 
 [[package]]
 name = "design-once"
-version = "0.1.0.dev20261209074942"
-source = { registry = "https://designonce.github.io/golf-live/beta/simple/" }
+version = "0.3.3.dev20261210051137"
+source = { registry = "https://pypi.org/simple" }
 wheels = [
-    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261209074942/design_once-0.1.0.dev20261209074942-cp311-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:7acb30ccf0b786569a19a39433396a44d9ee6038e362bdeb5f8ec01b750b8a0a" },
-    { url = "https://github.com/designonce/golf-live/releases/download/v0.1.0.dev20261209074942/design_once-0.1.0.dev20261209074942-cp311-abi3-win_amd64.whl", hash = "sha256:8da8e4b10bd7399ec582a764b8951ba16c8ea883b43b7e5d8637e2fdfa0b33d3" },
+    { url = "https://files.pythonhosted.org/packages/da/d7/c9927274fee33f0a39d37247f5cdca077ae6be8b51c3efa24c4b0ca6b759/design_once-0.3.3.dev20261210051137-cp311-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:d8261258acbc006c97e3e25886135aaa4103bcf25bc9ca64abb4ab9ee398c8c5", size = 28582220, upload-time = "2026-12-10T05:56:51.786Z" },
+    { url = "https://files.pythonhosted.org/packages/da/66/d6aa5f019864b2661d75fd33af4e18002af3fcbb8671753428c18ee09704/design_once-0.3.3.dev20261210051137-cp311-abi3-win_amd64.whl", hash = "sha256:f2e42a11838d4a80a4b5ed30a28f5e3a59620d7d23a05cd5ec01b2ef8e842844", size = 25880334, upload-time = "2026-12-10T05:56:54.378Z" },
 ]
 
 [[package]]
@@ -34,7 +34,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "design-once", specifier = "==0.1.0.dev20261209074942", index = "https://designonce.github.io/golf-live/beta/simple/" }]
+requires-dist = [{ name = "design-once", specifier = "==0.3.3.dev20261210051137" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
