@@ -1,4 +1,8 @@
-# Horizontal CNC router
+# Tilted-Bed CNC router
+
+## Made with [Design Once](https://github.com/designonce/DesignOnce)
+
+<img width="1906" height="912" alt="image" src="https://github.com/user-attachments/assets/795c16aa-e7b2-4bbe-b114-5c65b6dff989" />
 
 The router is a [Golf](https://designonce.github.io/golf-live/) CAD project. The
 Python tools use [uv](https://docs.astral.sh/uv/) and Golf's **beta** channel,
