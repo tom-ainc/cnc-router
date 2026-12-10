@@ -4,8 +4,7 @@
 
 <img width="1906" height="912" alt="image" src="https://github.com/user-attachments/assets/795c16aa-e7b2-4bbe-b114-5c65b6dff989" />
 
-The router is a [Golf](https://designonce.github.io/golf-live/) CAD project. The
-Python tools use [uv](https://docs.astral.sh/uv/) and Golf's **beta** channel,
+Built on Golf's **beta** channel,
 pinned to `0.1.0.dev20261209074942` (protocol 6) from the channel's package index.
 Run commands from the repository root. uv creates `.venv` and installs the locked
 dependencies, including this project as the editable `cnc` package under `src/`.
