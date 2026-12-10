@@ -37,6 +37,21 @@ class RouterEntrypointTests(unittest.TestCase):
                     for spec in config['models'].values()}
         self.assertEqual(recorded, set(config['models']))
 
+    def test_every_analysis_entry_is_configured(self):
+        import tomllib
+        from cnc import analyses
+        config = tomllib.loads(Path('pyproject.toml').read_text())['tool']['golf']
+        self.assertEqual(set(config['analyses']), {'requirements', 'clearances', 'simulation', 'sensitivity'})
+        for name, spec in config['analyses'].items():
+            module, _, function = spec['entry'].partition(':')
+            self.assertEqual(module, 'cnc.analyses', name)
+            self.assertTrue(callable(getattr(analyses, function)), name)
+            # The checks run in-process from source; none binds a saved model.
+            self.assertNotIn('inputs', spec, name)
+        # The analyses that run the simulation declare the parameter file it reads.
+        for name in ('requirements', 'simulation', 'sensitivity'):
+            self.assertIn('sim_params.json', config['analyses'][name].get('files', []), name)
+
     def test_requirement_failures_are_not_silently_reported_as_success(self):
         from tests.test_router_requirements import RouterRequirementsTests as _Requirements
         class Model:

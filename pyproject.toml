@@ -72,3 +72,19 @@ entry = "cnc.model:world"
 
 [tool.golf.models.pose]
 entry = "cnc.model:pose"
+
+# Analyses (cnc.analyses): `golf analyse <name>`, reports under build/reports/<name>/.
+[tool.golf.analyses.requirements]
+entry = "cnc.analyses:requirements"
+files = ["sim_params.json"]
+
+[tool.golf.analyses.clearances]
+entry = "cnc.analyses:clearances"
+
+[tool.golf.analyses.simulation]
+entry = "cnc.analyses:simulation"
+files = ["sim_params.json"]
+
+[tool.golf.analyses.sensitivity]
+entry = "cnc.analyses:sensitivity"
+files = ["sim_params.json"]

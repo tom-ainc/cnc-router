@@ -48,6 +48,21 @@ rows (material, kind, note, group), joints and welds behind them. The project se
 | `golf build world` | `build/world` | World-placed bed, base and feet envelopes |
 | `golf build pose` | `build/pose` | Complete posed clearance envelopes |
 
+The checks and simulations are golf analyses (`src/cnc/analyses.py`). Each writes a JSON
+report under `build/reports/<name>/`, and golf reuses it until the source or
+`sim_params.json` changes:
+
+| Command | Report | What it runs |
+| --- | --- | --- |
+| `golf analyse requirements` | `build/reports/requirements` | Full qualification: every check stage, simulation included, with each requirement's standing |
+| `golf analyse clearances` | `build/reports/clearances` | The swept-path clearance requirements (R11, R12, R13, R37, R39, R52, R54) |
+| `golf analyse simulation` | `build/reports/simulation` | The qualification jobs and solver verification on the native machine model |
+| `golf analyse sensitivity` | `build/reports/sensitivity` | Parameter sensitivity of the jobs, from `sim_params.json` |
+
+They don't read a saved model: like `tests/test_router_requirements.py`, each runs
+the design's stages (`cnc.design`) in its own process. A failing requirement is
+reported (`"passed": false` and the `failing` list), not raised.
+
 `uv run python tools/targets.py [word ...] [--json]` lists the models, like
 `buck2 targets`. For each one it shows its entry, saved model folder, fingerprint, build
 time and parameters, and marks a build that predates a change under `src/` or
